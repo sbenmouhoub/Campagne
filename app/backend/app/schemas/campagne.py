@@ -1,0 +1,120 @@
+"""
+Schémas des campagnes — ce que l'API renvoie réellement.
+
+Pourquoi ne pas renvoyer directement les modèles ?
+
+  Un modèle contient TOUT : sql_personnalise, created_by,
+  template_sql_id, updated_at... Renvoyer l'objet tel quel
+  exposerait ces informations, et surtout : ajouter demain une
+  colonne sensible au modèle la publierait automatiquement.
+
+  Le schéma déclare explicitement ce qui sort. Rien d'autre ne
+  peut fuiter, même par accident.
+
+Second rôle : c'est lui qui produit la documentation automatique
+de /docs. Chaque champ décrit ici apparaît dans la page de test.
+"""
+
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class SchemaBase(BaseModel):
+    """Permet à Pydantic de lire un objet SQLAlchemy (et pas seulement
+    un dictionnaire)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+# ---------------------------------------------------------------------
+#  Résumés — versions allégées, utilisées à l'intérieur d'une campagne
+# ---------------------------------------------------------------------
+class LangueResume(SchemaBase):
+    id: int
+    code: str = Field(description="Code à 2 lettres : FR, EN, ES")
+    libelle_affichage: str
+
+
+class ProduitResume(SchemaBase):
+    id: int
+    gts_produit_id: int = Field(description="Identifiant du produit parent dans GTS")
+    libelle: str
+
+
+class GroupeProduitResume(SchemaBase):
+    id: int
+    nom: str
+
+
+class TypeCampagneResume(SchemaBase):
+    id: int
+    code: str
+    libelle: str
+    couleur: str | None = None
+
+
+class ListeBrevoResume(SchemaBase):
+    id: int
+    list_id_brevo: int = Field(description="Identifiant de la liste chez Brevo")
+    nom: str
+
+
+# ---------------------------------------------------------------------
+#  Campagne — vue liste
+#
+#  Volontairement légère : c'est ce que le tableau de l'interface
+#  affichera. Pas besoin d'envoyer le SQL ni les dates techniques
+#  pour dessiner une ligne de tableau.
+# ---------------------------------------------------------------------
+class CampagneListe(SchemaBase):
+    id: int
+    code: str
+    nom: str
+    description: str | None = None
+
+    type: TypeCampagneResume
+    liste_brevo: ListeBrevoResume
+    langue: LangueResume | None = None
+
+    decalage_jours: int = Field(description="Signé : +1 préparation, -2 remerciement")
+    sens_decalage: str = Field(description="Vu du client : J+1 ou J-2")
+    mode_produits: str
+    nb_produits: int = Field(description="Produits concernés, groupe compris")
+
+    exiger_passage: bool
+    exiger_seance: bool
+
+    actif: bool = Field(description="Le ON/OFF de la campagne")
+    ordre_execution: int
+    derniere_validation: datetime | None = None
+    updated_at: datetime
+
+
+# ---------------------------------------------------------------------
+#  Campagne — vue détaillée
+#
+#  Ajoute le ciblage complet. Toujours PAS de sql_personnalise :
+#  il sera réservé à une route dédiée, accessible au seul rôle
+#  administrateur.
+# ---------------------------------------------------------------------
+class CampagneDetail(CampagneListe):
+    groupe_produit: GroupeProduitResume | None = None
+    produits: list[ProduitResume] = Field(
+        default_factory=list,
+        description="Produits ciblés individuellement, hors groupe",
+    )
+    produits_effectifs: list[ProduitResume] = Field(
+        default_factory=list,
+        description="Tous les produits concernés : groupe + individuels",
+    )
+
+    vider_liste_avant: bool
+    seuil_min_contacts: int
+    contacts_test_actifs: bool
+
+    tag_bi: str
+    tag_brevo: str | None = None
+    planification_id: int | None = None
+
+    created_at: datetime
