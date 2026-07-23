@@ -1,0 +1,20 @@
+# ============================================================
+#  Dépendances du backend — Python 3.12
+#  Installation :  .venv\Scripts\python.exe -m pip install -r requirements.txt
+#
+#  ⚠️  Ne lister ici que les dépendances DIRECTES.
+#      Les dépendances de dépendances sont résolues par pip.
+# ============================================================
+
+# --- API ---
+fastapi==0.139.2
+uvicorn[standard]==0.51.0
+
+# --- Base de données ---
+sqlalchemy==2.0.51
+pymysql==1.2.0
+
+# --- Configuration & sécurité ---
+python-dotenv==1.2.2
+pydantic-settings==2.14.2
+cryptography==49.0.0
