@@ -10,8 +10,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.database import obtenir_session
-from app.models import Campagne, GroupeProduit
-from app.schemas import CampagneDetail, CampagneListe
+from app.models import Campagne, CampagneHistorique, GroupeProduit
+from app.schemas import (
+    CampagneActivation,
+    CampagneDetail,
+    CampagneListe,
+    HistoriqueEntree,
+)
 
 routeur = APIRouter(prefix="/campagnes", tags=["Campagnes"])
 
@@ -88,6 +93,82 @@ def obtenir_campagne(
     campagne_id: int,
     session: Session = Depends(obtenir_session),
 ) -> Campagne:
+    return _charger_ou_404(session, campagne_id)
+
+
+@routeur.patch(
+    "/{campagne_id}/activer",
+    response_model=CampagneDetail,
+    summary="Activer ou désactiver une campagne",
+    description=(
+        "Bascule le ON/OFF. Chaque changement est enregistré dans "
+        "l'historique avec sa date et son motif éventuel."
+    ),
+    responses={404: {"description": "Campagne introuvable"}},
+)
+def activer_campagne(
+    campagne_id: int,
+    corps: CampagneActivation,
+    session: Session = Depends(obtenir_session),
+) -> Campagne:
+    campagne = _charger_ou_404(session, campagne_id)
+
+    ancien_etat = campagne.actif
+
+    # Rien à faire si l'état demandé est déjà celui en place.
+    # On évite ainsi de polluer l'historique avec des lignes vides
+    # (double clic, requête rejouée, deux onglets ouverts...).
+    if ancien_etat == corps.actif:
+        return campagne
+
+    campagne.actif = corps.actif
+
+    session.add(
+        CampagneHistorique(
+            campagne_id=campagne.id,
+            user_id=None,  # sera renseigné quand l'authentification existera
+            action="activation" if corps.actif else "desactivation",
+            champ="actif",
+            ancienne_valeur=str(ancien_etat),
+            nouvelle_valeur=str(corps.actif),
+            motif=corps.motif,
+        )
+    )
+
+    # Le commit est fait par obtenir_session à la fin de la requête.
+    # Le flush ci-dessous envoie les modifications à MySQL sans valider,
+    # afin que la réponse renvoyée soit bien à jour.
+    session.flush()
+    session.refresh(campagne)
+
+    return campagne
+
+
+@routeur.get(
+    "/{campagne_id}/historique",
+    response_model=list[HistoriqueEntree],
+    summary="Historique d'une campagne",
+    description="Les changements les plus récents en premier.",
+)
+def historique_campagne(
+    campagne_id: int,
+    session: Session = Depends(obtenir_session),
+    limite: int = Query(50, ge=1, le=500),
+) -> list[CampagneHistorique]:
+    _charger_ou_404(session, campagne_id)
+
+    return list(
+        session.scalars(
+            select(CampagneHistorique)
+            .where(CampagneHistorique.campagne_id == campagne_id)
+            .order_by(CampagneHistorique.horodatage.desc(), CampagneHistorique.id.desc())
+            .limit(limite)
+        ).all()
+    )
+
+
+def _charger_ou_404(session: Session, campagne_id: int) -> Campagne:
+    """Charge une campagne, ou renvoie une erreur 404 explicite."""
     campagne = session.scalars(
         _requete_complete().where(Campagne.id == campagne_id)
     ).first()

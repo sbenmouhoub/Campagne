@@ -1,9 +1,11 @@
 """Schémas Pydantic — ce que l'API accepte et renvoie."""
 
 from app.schemas.campagne import (
+    CampagneActivation,
     CampagneDetail,
     CampagneListe,
     GroupeProduitResume,
+    HistoriqueEntree,
     LangueResume,
     ListeBrevoResume,
     ProduitResume,
@@ -18,4 +20,6 @@ __all__ = [
     "ListeBrevoResume",
     "CampagneListe",
     "CampagneDetail",
+    "CampagneActivation",
+    "HistoriqueEntree",
 ]

@@ -1,9 +1,9 @@
 /**
  * Interrupteur ON / OFF.
  *
- * Pour l'instant en LECTURE SEULE : il affiche l'état sans permettre
- * de le changer. L'écriture sera branchée dès que la route
- * PATCH /campagnes/{id}/activer existera côté API.
+ * Sans `onChange`, il reste en lecture seule : le composant s'adapte
+ * à ce qu'on lui donne, il n'a pas besoin de savoir si l'écriture est
+ * disponible ou non.
  *
  * `type="button"` est important : dans un formulaire, un bouton sans
  * type déclenche l'envoi par défaut.
@@ -19,7 +19,15 @@ export function Interrupteur({ actif, onChange, desactive = false, libelle }) {
       aria-label={libelle}
       disabled={lectureSeule}
       onClick={() => onChange?.(!actif)}
-      title={lectureSeule ? 'Modification pas encore disponible' : undefined}
+      title={
+        desactive
+          ? 'Enregistrement en cours…'
+          : lectureSeule
+            ? 'Lecture seule'
+            : actif
+              ? 'Désactiver cette campagne'
+              : 'Activer cette campagne'
+      }
       className={`
         relative inline-flex h-6 w-11 shrink-0 items-center rounded-full
         transition-colors duration-200

@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { listerCampagnes } from '../api/campagnes'
+import { activerCampagne, listerCampagnes } from '../api/campagnes'
 import { useDelai } from '../hooks/useDelai'
 import { Badge } from '../composants/Badge'
 import { Interrupteur } from '../composants/Interrupteur'
@@ -12,6 +12,7 @@ export function PageCampagnes() {
   const [recherche, setRecherche] = useState('')
   const [typeId, setTypeId] = useState('')
   const [etat, setEtat] = useState('')
+  const [erreurAction, setErreurAction] = useState(null)
 
   // La recherche est retardée : un appel API après la frappe,
   // pas un par lettre.
@@ -40,6 +41,55 @@ export function PageCampagnes() {
     queryFn: () => listerCampagnes(filtres),
   })
 
+  const clientRequetes = useQueryClient()
+
+  /**
+   * Bascule ON/OFF, avec MISE À JOUR OPTIMISTE.
+   *
+   * Sans elle : clic → attente réseau → l'interrupteur bouge.
+   * L'interface paraît lente, on doute d'avoir bien cliqué.
+   *
+   * Avec elle, trois temps :
+   *   onMutate  on modifie l'affichage TOUT DE SUITE, et on garde
+   *             une copie de l'état précédent
+   *   onError   le serveur a refusé → on remet l'état d'avant et
+   *             on affiche le message
+   *   onSettled succès ou échec, on redemande les données au
+   *             serveur pour être certain d'être synchronisé
+   */
+  const bascule = useMutation({
+    mutationFn: ({ id, actif }) => activerCampagne(id, actif),
+
+    onMutate: async ({ id, actif }) => {
+      setErreurAction(null)
+
+      // Empêche une requête en cours d'écraser notre modification
+      await clientRequetes.cancelQueries({ queryKey: ['campagnes'] })
+
+      // Copie de sauvegarde de toutes les listes en cache
+      const sauvegarde = clientRequetes.getQueriesData({ queryKey: ['campagnes'] })
+
+      clientRequetes.setQueriesData({ queryKey: ['campagnes'] }, (ancien) =>
+        Array.isArray(ancien)
+          ? ancien.map((c) => (c.id === id ? { ...c, actif } : c))
+          : ancien,
+      )
+
+      return { sauvegarde }
+    },
+
+    onError: (err, _variables, contexte) => {
+      contexte?.sauvegarde?.forEach(([cle, donnees]) =>
+        clientRequetes.setQueryData(cle, donnees),
+      )
+      setErreurAction(err.message)
+    },
+
+    onSettled: () => {
+      clientRequetes.invalidateQueries({ queryKey: ['campagnes'] })
+    },
+  })
+
   const aucunFiltre = !recherche && !typeId && !etat
 
   return (
@@ -61,6 +111,24 @@ export function PageCampagnes() {
         aucunFiltre={aucunFiltre}
       />
 
+      {erreurAction && (
+        <div className="mt-4 flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-4">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium text-red-900">
+              Le changement n&apos;a pas été enregistré
+            </p>
+            <p className="mt-0.5 text-sm text-red-700">{erreurAction}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setErreurAction(null)}
+            className="shrink-0 rounded px-2 py-1 text-sm text-red-600 transition hover:bg-red-100"
+          >
+            Fermer
+          </button>
+        </div>
+      )}
+
       <div className="mt-4 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         {isLoading ? (
           <Chargement lignes={6} />
@@ -76,12 +144,16 @@ export function PageCampagnes() {
             }
           />
         ) : (
-          <Tableau campagnes={campagnes} />
+          <Tableau
+            campagnes={campagnes}
+            onBasculer={(id, actif) => bascule.mutate({ id, actif })}
+            idEnCours={bascule.isPending ? bascule.variables?.id : null}
+          />
         )}
       </div>
 
       <p className="mt-4 text-center text-xs text-slate-400">
-        Lecture seule — la modification arrivera à la prochaine étape
+        Chaque changement est enregistré dans l&apos;historique de la campagne
       </p>
     </div>
   )
@@ -190,7 +262,7 @@ function BarreFiltres({
 
 /* ------------------------------------------------------------------ */
 
-function Tableau({ campagnes }) {
+function Tableau({ campagnes, onBasculer, idEnCours }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
@@ -205,7 +277,12 @@ function Tableau({ campagnes }) {
         </thead>
         <tbody className="divide-y divide-slate-100">
           {campagnes.map((c) => (
-            <Ligne key={c.id} campagne={c} />
+            <Ligne
+              key={c.id}
+              campagne={c}
+              onBasculer={onBasculer}
+              enCours={idEnCours === c.id}
+            />
           ))}
         </tbody>
       </table>
@@ -213,7 +290,7 @@ function Tableau({ campagnes }) {
   )
 }
 
-function Ligne({ campagne: c }) {
+function Ligne({ campagne: c, onBasculer, enCours }) {
   return (
     <tr className="transition hover:bg-slate-50">
       {/* Campagne */}
@@ -255,7 +332,12 @@ function Ligne({ campagne: c }) {
       {/* État */}
       <td className="px-4 py-3">
         <div className="flex flex-col items-center gap-1">
-          <Interrupteur actif={c.actif} libelle={`État de ${c.code}`} />
+          <Interrupteur
+            actif={c.actif}
+            desactive={enCours}
+            libelle={`Activer ou désactiver ${c.code}`}
+            onChange={(nouvelEtat) => onBasculer?.(c.id, nouvelEtat)}
+          />
           <span
             className={`text-xs font-medium ${
               c.actif ? 'text-emerald-600' : 'text-slate-400'
