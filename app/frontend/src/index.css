@@ -1,0 +1,49 @@
+/* ------------------------------------------------------------------
+   Tailwind CSS 4
+
+   Une seule ligne suffit. Plus de fichier tailwind.config.js, plus
+   de directives @tailwind multiples comme en version 3.
+   ------------------------------------------------------------------ */
+@import "tailwindcss";
+
+
+/* ------------------------------------------------------------------
+   Thème de l'application
+
+   Les variables déclarées ici deviennent des classes Tailwind :
+   --color-marque-600 donne bg-marque-600, text-marque-600,
+   border-marque-600...
+
+   Tout centraliser ici évite de disperser des codes couleur dans
+   les composants.
+   ------------------------------------------------------------------ */
+@theme {
+  --color-marque-50:  #eff6ff;
+  --color-marque-100: #dbeafe;
+  --color-marque-200: #bfdbfe;
+  --color-marque-500: #3b82f6;
+  --color-marque-600: #2563eb;
+  --color-marque-700: #1d4ed8;
+
+  --font-sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+
+/* ------------------------------------------------------------------
+   Réglages de base
+   ------------------------------------------------------------------ */
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--font-sans);
+  background-color: #f8fafc;
+  color: #0f172a;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Rendre visible l'élément qui a le focus clavier :
+   indispensable pour naviguer sans souris. */
+:focus-visible {
+  outline: 2px solid var(--color-marque-600);
+  outline-offset: 2px;
+}
