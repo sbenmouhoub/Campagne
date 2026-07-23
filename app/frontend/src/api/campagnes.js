@@ -38,3 +38,19 @@ export async function listerCampagnes({ actif, typeId, recherche } = {}) {
 export function obtenirCampagne(id) {
   return client.get(`/campagnes/${id}`)
 }
+
+/**
+ * Active ou désactive une campagne.
+ *
+ * Le motif est facultatif, mais il est enregistré dans l'historique :
+ * c'est lui qui permettra de répondre plus tard à « pourquoi cette
+ * campagne a-t-elle été coupée ? ».
+ */
+export function activerCampagne(id, actif, motif = null) {
+  return client.patch(`/campagnes/${id}/activer`, { actif, motif })
+}
+
+/** Historique des changements d'une campagne, du plus récent au plus ancien. */
+export function historiqueCampagne(id, limite = 50) {
+  return client.get(`/campagnes/${id}/historique`, { params: { limite } })
+}

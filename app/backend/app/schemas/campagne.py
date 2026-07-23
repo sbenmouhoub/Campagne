@@ -17,7 +17,7 @@ de /docs. Chaque champ décrit ici apparaît dans la page de test.
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class SchemaBase(BaseModel):
@@ -118,3 +118,44 @@ class CampagneDetail(CampagneListe):
     planification_id: int | None = None
 
     created_at: datetime
+
+
+# ---------------------------------------------------------------------
+#  Entrées — ce que l'API ACCEPTE
+#
+#  Jusqu'ici tous les schémas décrivaient des sorties. Celui-ci décrit
+#  une entrée : Pydantic vérifie automatiquement le contenu envoyé par
+#  le navigateur avant que le code métier ne s'exécute.
+# ---------------------------------------------------------------------
+class CampagneActivation(BaseModel):
+    """Corps de la requête PATCH /campagnes/{id}/activer."""
+
+    actif: bool = Field(description="Nouvel état de la campagne")
+    motif: str | None = Field(
+        default=None,
+        max_length=255,
+        description="Raison du changement, enregistrée dans l'historique",
+    )
+
+    @field_validator("motif")
+    @classmethod
+    def nettoyer_motif(cls, valeur: str | None) -> str | None:
+        """Un motif composé uniquement d'espaces équivaut à pas de motif."""
+        if valeur is None:
+            return None
+        valeur = valeur.strip()
+        return valeur or None
+
+
+# ---------------------------------------------------------------------
+#  Historique
+# ---------------------------------------------------------------------
+class HistoriqueEntree(SchemaBase):
+    id: int
+    action: str
+    champ: str | None = None
+    ancienne_valeur: str | None = None
+    nouvelle_valeur: str | None = None
+    motif: str | None = None
+    user_id: int | None = None
+    horodatage: datetime

@@ -1,0 +1,28 @@
+# ============================================================
+#  Normalisation des fins de ligne
+#
+#  Sans ce fichier, VS Code réenregistre parfois un fichier avec
+#  les fins de ligne Windows (CRLF), et Git le signale comme
+#  modifié alors qu'aucun caractère visible n'a changé.
+#
+#  Ici : Git stocke tout en LF dans le dépôt, et laisse Windows
+#  travailler normalement en local.
+# ============================================================
+
+*           text=auto eol=lf
+
+# Fichiers binaires : ne jamais toucher au contenu
+*.png       binary
+*.jpg       binary
+*.jpeg      binary
+*.gif       binary
+*.ico       binary
+*.pdf       binary
+*.xlsx      binary
+*.woff      binary
+*.woff2     binary
+
+# Scripts Windows : doivent garder les fins de ligne CRLF
+*.bat       text eol=crlf
+*.cmd       text eol=crlf
+*.ps1       text eol=crlf

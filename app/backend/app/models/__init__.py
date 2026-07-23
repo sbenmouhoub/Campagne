@@ -8,6 +8,7 @@ l'application.
 
 from app.models.brevo import CompteBrevo, ListeBrevo
 from app.models.campagne import Campagne, TypeCampagne, campagne_produits
+from app.models.historique import CampagneHistorique
 from app.models.referentiel import (
     GroupeProduit,
     Langue,
@@ -25,4 +26,5 @@ __all__ = [
     "TypeCampagne",
     "Campagne",
     "campagne_produits",
+    "CampagneHistorique",
 ]
