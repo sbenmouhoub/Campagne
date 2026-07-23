@@ -6,7 +6,7 @@ import { client } from './client'
  * Les filtres vides ne sont pas envoyés : inutile d'encombrer l'URL
  * avec des paramètres nuls.
  */
-export function listerCampagnes({ actif, typeId, recherche } = {}) {
+export async function listerCampagnes({ actif, typeId, recherche } = {}) {
   const params = {}
 
   if (actif !== null && actif !== undefined) params.actif = actif
@@ -16,7 +16,22 @@ export function listerCampagnes({ actif, typeId, recherche } = {}) {
     params.recherche = recherche.trim()
   }
 
-  return client.get('/campagnes', { params })
+  const donnees = await client.get('/campagnes', { params })
+
+  // Filet de sécurité.
+  //
+  // Si le proxy Vite n'est pas actif (typiquement après un changement
+  // de branche sans redémarrage), le serveur renvoie index.html au
+  // lieu du JSON. Sans ce contrôle, l'erreur n'apparaîtrait que plus
+  // loin, sous la forme d'une page blanche impossible à diagnostiquer.
+  if (!Array.isArray(donnees)) {
+    throw new Error(
+      "L'API a renvoyé une réponse inattendue. " +
+        'Le backend est-il démarré, et le serveur Vite redémarré ?',
+    )
+  }
+
+  return donnees
 }
 
 /** Détail d'une campagne, avec son ciblage complet. */
