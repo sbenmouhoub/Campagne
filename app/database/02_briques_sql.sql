@@ -1,34 +1,5 @@
--- ============================================================
---  02 — LES BRIQUES SQL
---
---  Ces 5 tables décrivent COMMENT construire une requête,
---  sans qu'aucun SQL ne soit écrit dans le code Python.
---
---  Elles remplacent le contenu figé de :
---    requete_preparation.py / requete_preparation_temp.py
---    requete_remerciment.py / requete_temp_remerciment.py
---
---  Exécution :
---    python executer.py 02_briques_sql.sql
--- ============================================================
-
 USE brevo_app;
 
-
--- ------------------------------------------------------------
---  5. CHAMPS_FILTRABLES  —  la liste blanche du WHERE
---
---  L'utilisateur ne tape JAMAIS de SQL. Il choisit un champ
---  dans cette liste, un opérateur, une valeur. Le serveur
---  assemble la requête à partir de `expression_sql`.
---
---  C'est la garantie anti-injection : la partie SQL ne vient
---  jamais de la saisie utilisateur, mais de cette table que
---  seul un administrateur alimente.
---
---  Ajouter « Montant de la vente » = 1 ligne ici, et tout le
---  monde peut l'utiliser dans ses campagnes.
--- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS champs_filtrables (
     id                    SMALLINT UNSIGNED NOT NULL AUTO_INCREMENT,
     code                  VARCHAR(50)       NOT NULL  COMMENT 'Identifiant technique : produit, langue_produit...',
@@ -53,17 +24,6 @@ CREATE TABLE IF NOT EXISTS champs_filtrables (
 ) ENGINE = InnoDB
   COMMENT = 'Liste blanche des champs utilisables dans un filtre';
 
-
--- ------------------------------------------------------------
---  6. CHAMPS_EXTRAITS  —  la liste blanche du SELECT
---
---  Les colonnes remontées de GTS. Aujourd'hui figées dans le
---  SELECT DISTINCT des fichiers de requêtes.
---
---  `alias` est le nom de la colonne dans le résultat. C'est lui
---  qui fait le lien avec formats_import : impossible que le
---  nombre de colonnes se désynchronise de l'en-tête CSV.
--- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS champs_extraits (
     id              SMALLINT UNSIGNED NOT NULL AUTO_INCREMENT,
     code            VARCHAR(50)       NOT NULL,
@@ -87,20 +47,6 @@ CREATE TABLE IF NOT EXISTS champs_extraits (
 ) ENGINE = InnoDB
   COMMENT = 'Liste blanche des colonnes extraites de GTS';
 
-
--- ------------------------------------------------------------
---  7. FORMATS_IMPORT  —  l'en-tête CSV envoyé à Brevo
---
---  Corrige le décalage de colonnes du code actuel : le corps
---  contient 7 colonnes alors que l'en-tête en déclare 4 ou 6.
---
---  `colonnes` (JSON) lie chaque alias SQL à son attribut Brevo :
---    [{"alias": "Email",     "attribut_brevo": "EMAIL"},
---     {"alias": "Telephone", "attribut_brevo": "SMS"}]
---
---  L'en-tête ET les lignes sont générés depuis cette même liste :
---  la désynchronisation devient impossible.
--- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS formats_import (
     id           SMALLINT UNSIGNED NOT NULL AUTO_INCREMENT,
     nom          VARCHAR(100)      NOT NULL,
@@ -119,20 +65,6 @@ CREATE TABLE IF NOT EXISTS formats_import (
   COMMENT = 'Format du fichier envoyé à Brevo';
 
 
--- ------------------------------------------------------------
---  8. TEMPLATES_SQL  —  le squelette de la requête
---
---  Le texte SQL avec des emplacements nommés que le backend
---  remplit selon la campagne :
---      {{colonnes}}      -> depuis champs_extraits
---      {{filtres}}       -> depuis campagne_filtres
---      {{decalage}}      -> +1 ou -2
---      {{bloc_passage}}  -> le EXISTS(Passage) ou rien
---
---  version + parent_id permettent de modifier un template sans
---  toucher aux campagnes existantes : elles restent sur la v1,
---  tu testes la v2, et tu peux revenir en arrière.
--- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS templates_sql (
     id           SMALLINT UNSIGNED NOT NULL AUTO_INCREMENT,
     nom          VARCHAR(100)      NOT NULL,
@@ -158,15 +90,6 @@ CREATE TABLE IF NOT EXISTS templates_sql (
   COMMENT = 'Squelettes de requêtes SQL, versionnés';
 
 
--- ------------------------------------------------------------
---  9. CONTACTS_TEST
---
---  Aujourd'hui écrits en dur dans le SQL, avec des UNION ALL :
---      SELECT ..., 'Benmouhoub', 'Soufiane', 'sbenmouhoub@...'
---
---  Ils deviennent des données : on en ajoute, on en désactive,
---  depuis l'interface.
--- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS contacts_test (
     id          SMALLINT UNSIGNED NOT NULL AUTO_INCREMENT,
     nom         VARCHAR(60)       NOT NULL,
@@ -185,9 +108,6 @@ CREATE TABLE IF NOT EXISTS contacts_test (
   COMMENT = 'Contacts internes ajoutés aux imports pour vérification';
 
 
--- ------------------------------------------------------------
---  Vérification
--- ------------------------------------------------------------
 SELECT
     TABLE_NAME    AS Table_creee,
     TABLE_COMMENT AS Description

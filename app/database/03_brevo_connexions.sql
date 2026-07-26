@@ -1,33 +1,5 @@
--- ============================================================
---  03 — BREVO ET CONNEXIONS SQL SERVER
---
---  Remplace les variables du fichier .env :
---      BREVO_API_KEY, GTS_SQL_*, BI_SQL_*
---
---  Pourquoi les sortir du .env ?
---    Tu as plusieurs comptes Brevo, chacun avec sa propre clé.
---    Un fichier .env ne gère qu'une seule valeur par variable.
---    En base, on en ajoute autant qu'on veut depuis l'interface.
---
---  ⚠️  Les secrets sont stockés CHIFFRÉS (Fernet / AES-128).
---      La clé de chiffrement, elle, reste dans le .env
---      (ENCRYPTION_KEY). Elle n'est jamais en base.
---      Lire la table ne donne donc accès à rien.
---
---  Exécution :
---    python executer.py 03_brevo_connexions.sql
--- ============================================================
-
 USE brevo_app;
 
-
--- ------------------------------------------------------------
---  10. BREVO_COMPTES
---
---  Un compte Brevo = une clé API.
---  Le moteur choisit automatiquement la bonne clé selon la
---  liste visée par la campagne.
--- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS brevo_comptes (
     id                TINYINT UNSIGNED NOT NULL AUTO_INCREMENT,
     nom               VARCHAR(100)     NOT NULL,
@@ -49,17 +21,6 @@ CREATE TABLE IF NOT EXISTS brevo_comptes (
 ) ENGINE = InnoDB
   COMMENT = 'Comptes Brevo, une clé API par compte';
 
-
--- ------------------------------------------------------------
---  11. BREVO_LISTES
---
---  Les listes de contacts, rattachées à leur compte.
---  `list_id_brevo` est l'identifiant côté Brevo (6, 7, 13, 18...),
---  celui qui était écrit en dur dans campagnes.py.
---
---  L'unicité porte sur (compte, liste) : deux comptes différents
---  peuvent tout à fait avoir chacun une liste n° 6.
--- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS brevo_listes (
     id                 SMALLINT UNSIGNED NOT NULL AUTO_INCREMENT,
     brevo_compte_id    TINYINT UNSIGNED  NOT NULL,
@@ -86,17 +47,6 @@ CREATE TABLE IF NOT EXISTS brevo_listes (
   COMMENT = 'Listes de contacts Brevo';
 
 
--- ------------------------------------------------------------
---  12. CONNEXIONS_SQL
---
---  Les bases SQL Server : GTS (source des contacts) et BI
---  (destination des statistiques).
---
---  `lecture_seule` documente l'intention : le compte GTS ne doit
---  faire que des SELECT. L'application refusera d'exécuter autre
---  chose sur une connexion marquée en lecture seule — deuxième
---  barrière en plus des droits SQL Server eux-mêmes.
--- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS connexions_sql (
     id              TINYINT UNSIGNED NOT NULL AUTO_INCREMENT,
     code            VARCHAR(30)      NOT NULL  COMMENT 'GTS, BI',
@@ -127,9 +77,6 @@ CREATE TABLE IF NOT EXISTS connexions_sql (
   COMMENT = 'Connexions SQL Server (GTS, BI)';
 
 
--- ------------------------------------------------------------
---  Vérification
--- ------------------------------------------------------------
 SELECT
     TABLE_NAME    AS Table_creee,
     TABLE_COMMENT AS Description

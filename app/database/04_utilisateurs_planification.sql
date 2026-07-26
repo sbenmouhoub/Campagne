@@ -1,29 +1,6 @@
--- ============================================================
---  04 — UTILISATEURS, DROITS ET PLANIFICATION
---
---  Deux sujets sans rapport, mais réunis ici parce que la table
---  campagnes (fichier 05) a besoin des deux :
---      campagnes.created_by      -> users
---      campagnes.planification_id -> planifications
---
---  Exécution :
---    python executer.py 04_utilisateurs_planification.sql
--- ============================================================
-
 USE brevo_app;
 
 
--- ------------------------------------------------------------
---  13. ROLES
---
---  Trois rôles en V1 : administrateur, marketing, lecture seule.
---
---  `niveau` donne une hiérarchie simple (100 > 50 > 10). Pratique
---  pour écrire « niveau >= 50 » plutôt que d'énumérer les rôles.
---
---  `systeme` protège les trois rôles de base : l'interface
---  refusera de les supprimer. On pourra en ajouter d'autres.
--- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS roles (
     id           TINYINT UNSIGNED NOT NULL AUTO_INCREMENT,
     code         VARCHAR(30)      NOT NULL  COMMENT 'admin, marketing, lecture',
@@ -42,23 +19,6 @@ CREATE TABLE IF NOT EXISTS roles (
   COMMENT = 'Rôles applicatifs';
 
 
--- ------------------------------------------------------------
---  14. USERS
---
---  Deux modes d'authentification cohabitent :
---
---    source_auth = 'ldap'   -> Active Directory vérifie le mot
---                              de passe. password_hash reste NULL,
---                              aucun mot de passe n'est stocké ici.
---
---    source_auth = 'local'  -> mot de passe vérifié par
---                              l'application. Réservé au compte
---                              de secours : si l'AD tombe ou est
---                              mal configuré, tu gardes l'accès.
---
---  Dans les deux cas, c'est MySQL qui détermine les DROITS.
---  L'AD dit qui tu es, l'application dit ce que tu peux faire.
--- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS users (
     id                   INT UNSIGNED     NOT NULL AUTO_INCREMENT,
     username             VARCHAR(100)     NOT NULL  COMMENT 'Identifiant AD ou login local',
@@ -93,16 +53,6 @@ CREATE TABLE IF NOT EXISTS users (
   COMMENT = 'Utilisateurs (LDAP ou compte local de secours)';
 
 
--- ------------------------------------------------------------
---  15. PERMISSIONS
---
---  Le détail fin des droits : campagne.creer, campagne.executer,
---  sql.editer, parametres.modifier...
---
---  En V1, les contrôles se font sur le rôle (3 valeurs).
---  Cette table est créée dès maintenant pour que la V2 ne soit
---  qu'un écran à ajouter, sans migration de la base.
--- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS permissions (
     id           SMALLINT UNSIGNED NOT NULL AUTO_INCREMENT,
     code         VARCHAR(60)       NOT NULL  COMMENT 'Ex : campagne.executer',
@@ -119,9 +69,6 @@ CREATE TABLE IF NOT EXISTS permissions (
   COMMENT = 'Permissions fines (utilisées en V2)';
 
 
--- ------------------------------------------------------------
---  16. ROLE_PERMISSIONS  (table de liaison)
--- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS role_permissions (
     role_id        TINYINT UNSIGNED  NOT NULL,
     permission_id  SMALLINT UNSIGNED NOT NULL,
@@ -143,18 +90,6 @@ CREATE TABLE IF NOT EXISTS role_permissions (
   COMMENT = 'Permissions accordées à chaque rôle';
 
 
--- ------------------------------------------------------------
---  17. SESSIONS
---
---  ⚠️  On stocke le HASH du jeton, jamais le jeton lui-même.
---
---  Même principe qu'un mot de passe : si la base fuite, les
---  jetons volés sont inutilisables. À chaque requête, le serveur
---  hache le jeton reçu et compare les empreintes.
---
---  Cette table permet de RÉVOQUER une session : déconnexion à
---  distance, départ d'un collaborateur, doute sur un accès.
--- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS sessions (
     id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     user_id      INT UNSIGNED    NOT NULL,
@@ -178,25 +113,6 @@ CREATE TABLE IF NOT EXISTS sessions (
   COMMENT = 'Sessions actives, révocables';
 
 
--- ------------------------------------------------------------
---  18. PLANIFICATIONS
---
---  Remplace la Tâche planifiée Windows.
---
---  `cron_expression` utilise la syntaxe cron standard :
---      minute heure jour_du_mois mois jour_de_semaine
---
---      0 8 * * *     tous les jours à 8h00
---      30 6 * * 1    tous les lundis à 6h30
---      0 * * * *     toutes les heures
---
---  ⚠️  `timezone` est indispensable. Sans elle, une planification
---      à 8h00 se décalerait à 9h00 au passage à l'heure d'été.
---      Avec 'Europe/Paris', il est 8h00 toute l'année.
---
---  `prochaine_execution` est calculée par le planificateur et
---  affichée dans l'interface : tu sais toujours quand ça tourne.
--- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS planifications (
     id                   SMALLINT UNSIGNED NOT NULL AUTO_INCREMENT,
     nom                  VARCHAR(100)      NOT NULL,
@@ -218,10 +134,6 @@ CREATE TABLE IF NOT EXISTS planifications (
 ) ENGINE = InnoDB
   COMMENT = 'Horaires d''exécution automatique (syntaxe cron)';
 
-
--- ------------------------------------------------------------
---  Vérification
--- ------------------------------------------------------------
 SELECT
     TABLE_NAME    AS Table_creee,
     TABLE_COMMENT AS Description

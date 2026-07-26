@@ -8,14 +8,16 @@ import { Interrupteur } from '../composants/Interrupteur'
 import { Chargement, Erreur, Vide } from '../composants/Etats'
 
 export function PageCampagnes() {
-  // --- Filtres, gardés dans l'état du composant ---
+  // useState = la "mémoire" de la page. Chaque ligne donne : la valeur
+  // actuelle + une fonction pour la changer. Changer une valeur fait
+  // automatiquement redessiner la page par React.
   const [recherche, setRecherche] = useState('')
   const [typeId, setTypeId] = useState('')
   const [etat, setEtat] = useState('')
   const [erreurAction, setErreurAction] = useState(null)
 
-  // La recherche est retardée : un appel API après la frappe,
-  // pas un par lettre.
+  // On retarde la recherche de 300 ms : un seul appel API quand on
+  // arrête de taper, au lieu d'un par lettre.
   const rechercheRetardee = useDelai(recherche, 300)
 
   const filtres = {
@@ -24,18 +26,10 @@ export function PageCampagnes() {
     actif: etat === '' ? undefined : etat === 'actif',
   }
 
-  /**
-   * TanStack Query.
-   *
-   * queryKey identifie ce jeu de données. Dès qu'une valeur du
-   * tableau change, la requête est relancée automatiquement — et
-   * si la combinaison a déjà été chargée, le résultat en cache
-   * s'affiche instantanément.
-   *
-   * Sans cette bibliothèque, il faudrait ici trois useState
-   * (données, chargement, erreur), un useEffect, et la gestion
-   * manuelle des réponses arrivées dans le désordre.
-   */
+  // useQuery = LIRE les données depuis l'API, avec cache automatique.
+  // Il fournit d'un coup : les données, l'état de chargement et l'erreur.
+  // queryKey = l'étiquette du cache. Quand "filtres" change, la requête
+  // se relance ; si cette combinaison a déjà été chargée, c'est instantané.
   const { data: campagnes, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ['campagnes', filtres],
     queryFn: () => listerCampagnes(filtres),
@@ -43,20 +37,11 @@ export function PageCampagnes() {
 
   const clientRequetes = useQueryClient()
 
-  /**
-   * Bascule ON/OFF, avec MISE À JOUR OPTIMISTE.
-   *
-   * Sans elle : clic → attente réseau → l'interrupteur bouge.
-   * L'interface paraît lente, on doute d'avoir bien cliqué.
-   *
-   * Avec elle, trois temps :
-   *   onMutate  on modifie l'affichage TOUT DE SUITE, et on garde
-   *             une copie de l'état précédent
-   *   onError   le serveur a refusé → on remet l'état d'avant et
-   *             on affiche le message
-   *   onSettled succès ou échec, on redemande les données au
-   *             serveur pour être certain d'être synchronisé
-   */
+  // useMutation = ÉCRIRE (ici : le bouton ON/OFF), avec MISE À JOUR
+  // OPTIMISTE en 3 temps :
+  //   onMutate  -> on change l'affichage TOUT DE SUITE (sans attendre)
+  //   onError   -> si le serveur refuse, on remet l'état d'avant
+  //   onSettled -> à la fin, on resynchronise avec le serveur
   const bascule = useMutation({
     mutationFn: ({ id, actif }) => activerCampagne(id, actif),
 
@@ -79,6 +64,8 @@ export function PageCampagnes() {
     },
 
     onError: (err, _variables, contexte) => {
+      // Le serveur a refusé : on restaure la copie de sauvegarde
+      // (l'interrupteur revient à sa position d'origine) + un message.
       contexte?.sauvegarde?.forEach(([cle, donnees]) =>
         clientRequetes.setQueryData(cle, donnees),
       )
@@ -86,6 +73,8 @@ export function PageCampagnes() {
     },
 
     onSettled: () => {
+      // Succès ou échec : on redemande les données au serveur pour être
+      // certain d'afficher la vérité. L'écran ne ment jamais sur la base.
       clientRequetes.invalidateQueries({ queryKey: ['campagnes'] })
     },
   })
@@ -159,7 +148,6 @@ export function PageCampagnes() {
   )
 }
 
-/* ------------------------------------------------------------------ */
 
 function EnTete({ campagnes, enCours }) {
   const total = campagnes?.length ?? 0
@@ -201,7 +189,6 @@ function Compteur({ valeur, libelle, accent, enCours }) {
   )
 }
 
-/* ------------------------------------------------------------------ */
 
 function BarreFiltres({
   recherche,
@@ -260,7 +247,6 @@ function BarreFiltres({
   )
 }
 
-/* ------------------------------------------------------------------ */
 
 function Tableau({ campagnes, onBasculer, idEnCours }) {
   return (

@@ -36,3 +36,6 @@ node_modules/
 # === Divers ===
 *.bak
 Thumbs.db
+
+# === Archive de l'ancien projet (gardée en local, hors git) ===
+Départ/

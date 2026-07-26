@@ -1,36 +1,41 @@
 import axios from 'axios'
 
 /**
- * Client HTTP unique pour toute l'application.
+ * Le client HTTP unique de toute l'application.
  *
- * baseURL vaut '/api/v1' — une adresse RELATIVE, jamais absolue.
- * Le proxy Vite s'occupe de la redirection en développement, et le
- * serveur web en production. Aucun code à modifier au déploiement.
+ * Toute communication avec le backend passe par ici.
+ *
+ * baseURL vaut '/api/v1' — une adresse RELATIVE, jamais
+ * 'http://localhost:8000'. C'est le proxy Vite qui redirige vers le
+ * backend en développement, et le serveur web en production.
+ * Conséquence : AUCUNE ligne à modifier au moment du déploiement.
  */
 export const client = axios.create({
   baseURL: '/api/v1',
-  timeout: 15000,
+  timeout: 15000, // abandonne après 15 secondes sans réponse
   headers: { 'Content-Type': 'application/json' },
 })
 
 /**
- * Intercepteur de réponse.
+ * Intercepteur : un filtre par lequel passe CHAQUE réponse du backend.
  *
- * Deux rôles :
- *   1. renvoyer directement les données, sans le `.data` partout
- *   2. transformer les erreurs techniques en messages lisibles
- *
- * Sans cela, une API arrêtée donnerait « Network Error » à
- * l'utilisateur — incompréhensible. Ici il lira une phrase claire.
+ * Il a deux rôles :
+ *   1. sur un succès  -> renvoyer directement les données (le .data),
+ *      pour ne pas avoir à écrire « .data » partout ailleurs ;
+ *   2. sur une erreur -> la transformer en message clair en français.
+ *      Sans lui, l'utilisateur verrait « Network Error », incompréhensible.
  */
 client.interceptors.response.use(
+  // 1er cas : la requête a réussi -> on garde juste les données
   (reponse) => reponse.data,
 
+  // 2e cas : la requête a échoué -> on fabrique un message lisible
   (erreur) => {
     let message
 
     if (erreur.response) {
-      // Le serveur a répondu, mais avec un code d'erreur
+      // Le serveur a répondu, mais avec un code d'erreur (404, 500...).
+      // On traduit chaque code en une phrase compréhensible.
       const detail = erreur.response.data?.detail
       const codes = {
         401: 'Session expirée, reconnecte-toi.',
@@ -44,11 +49,15 @@ client.interceptors.response.use(
         codes[erreur.response.status] ??
         `Erreur ${erreur.response.status}`
     } else if (erreur.code === 'ECONNABORTED') {
+      // Le backend n'a pas répondu dans les 15 secondes
       message = 'Le serveur met trop de temps à répondre.'
     } else {
+      // Aucune réponse du tout : backend éteint ou réseau coupé
       message = "L'API est injoignable. Vérifie que le backend est démarré."
     }
 
+    // On renvoie une erreur "propre" avec notre message lisible.
+    // Reject = on signale l'échec à celui qui a fait l'appel.
     const propre = new Error(message)
     propre.statut = erreur.response?.status
     return Promise.reject(propre)

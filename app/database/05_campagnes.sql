@@ -1,34 +1,5 @@
--- ============================================================
---  05 — LES CAMPAGNES
---
---  Remplace campagnes.py ET les 4 fichiers de requêtes.
---
---  Rappel de l'analyse : entre requete_preparation_temp.py et
---  requete_temp_remerciment.py, seuls 6 éléments varient.
---  Tout le reste du SQL est identique au caractère près.
---  Ces 6 éléments sont devenus 6 colonnes.
---
---  Exécution :
---    python executer.py 05_campagnes.sql
--- ============================================================
-
 USE brevo_app;
 
-
--- ------------------------------------------------------------
---  19. TYPES_CAMPAGNE
---
---  ⭐ La table qui rend l'application extensible.
---
---  « Préparation » et « Remerciement » n'y sont que deux lignes.
---  Toute leur différence tient en deux colonnes :
---
---      Préparation  : decalage +1, passage non requis
---      Remerciement : decalage -2, passage requis
---
---  Créer un type « Relance J+7 » = 1 ligne insérée.
---  Aucun fichier Python modifié, aucun redéploiement.
--- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS types_campagne (
     id                        TINYINT UNSIGNED NOT NULL AUTO_INCREMENT,
     code                      VARCHAR(40)      NOT NULL  COMMENT 'PREPARATION, REMERCIEMENT...',
@@ -66,21 +37,6 @@ CREATE TABLE IF NOT EXISTS types_campagne (
   COMMENT = 'Types de campagne : préréglages réutilisables';
 
 
--- ------------------------------------------------------------
---  20. CAMPAGNES
---
---  Une ligne = une campagne. Ajouter une campagne demain,
---  c'est insérer une ligne depuis l'interface.
---
---  ⚠️  decalage_jours est SMALLINT SIGNÉ, surtout pas UNSIGNED :
---      les remerciements utilisent -2.
---
---  Pourquoi recopier decalage_jours / exiger_passage alors qu'ils
---  existent déjà sur le type ? Pour permettre une exception sans
---  créer un nouveau type : une préparation à J+2 au lieu de J+1,
---  sans impacter les 5 autres campagnes du même type.
---  Le type propose, la campagne dispose.
--- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS campagnes (
     id                    INT UNSIGNED      NOT NULL AUTO_INCREMENT,
     code                  VARCHAR(60)       NOT NULL  COMMENT 'PREP_VG_FR, REM_BRUNCH...',
@@ -175,15 +131,6 @@ CREATE TABLE IF NOT EXISTS campagnes (
   COMMENT = 'Les campagnes emailing — remplace campagnes.py';
 
 
--- ------------------------------------------------------------
---  21. CAMPAGNE_PRODUITS
---
---  Produits ciblés individuellement, en plus (ou à la place)
---  du groupe. Exemple : BRUNCH vise un seul produit, sans groupe.
---
---  Le moteur combine groupe + produits individuels pour bâtir
---  le IN (...) ou le NOT IN (...).
--- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS campagne_produits (
     campagne_id  INT UNSIGNED NOT NULL,
     produit_id   INT UNSIGNED NOT NULL,
@@ -205,24 +152,6 @@ CREATE TABLE IF NOT EXISTS campagne_produits (
   COMMENT = 'Produits ciblés individuellement par une campagne';
 
 
--- ------------------------------------------------------------
---  22. CAMPAGNE_FILTRES
---
---  Les filtres libres, construits depuis champs_filtrables.
---
---  Exemple pour une campagne :
---      Montant de la vente  >   50   ET
---      Pays du client       =   France
---
---  Aucune de ces lignes ne contient de SQL. Le fragment SQL vient
---  de champs_filtrables.expression_sql ; ici on ne stocke que le
---  choix de l'utilisateur. C'est ce qui rend l'injection SQL
---  impossible par construction.
---
---  ⚠️  valeur reste VARCHAR quel que soit le type de donnée.
---      La conversion (nombre, date) est faite par le backend,
---      qui connaît le type via champs_filtrables.type_donnee.
--- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS campagne_filtres (
     id                  INT UNSIGNED      NOT NULL AUTO_INCREMENT,
     campagne_id         INT UNSIGNED      NOT NULL,
@@ -256,12 +185,6 @@ CREATE TABLE IF NOT EXISTS campagne_filtres (
   COMMENT = 'Filtres dynamiques appliqués à une campagne';
 
 
--- ------------------------------------------------------------
---  23. CAMPAGNE_CONTACTS_TEST
---
---  Quels contacts internes sont ajoutés à quelle campagne.
---  Remplace les UNION ALL écrits en dur dans le SQL.
--- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS campagne_contacts_test (
     campagne_id      INT UNSIGNED      NOT NULL,
     contact_test_id  SMALLINT UNSIGNED NOT NULL,
@@ -283,9 +206,6 @@ CREATE TABLE IF NOT EXISTS campagne_contacts_test (
   COMMENT = 'Contacts de test rattachés à une campagne';
 
 
--- ------------------------------------------------------------
---  Vérification
--- ------------------------------------------------------------
 SELECT
     TABLE_NAME    AS Table_creee,
     TABLE_COMMENT AS Description

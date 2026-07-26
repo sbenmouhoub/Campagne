@@ -62,6 +62,7 @@ def lister_campagnes(
 ) -> list[Campagne]:
     requete = _requete_complete()
 
+    # On ajoute chaque filtre SEULEMENT s'il est fourni dans l'URL.
     if actif is not None:
         requete = requete.where(Campagne.actif.is_(actif))
 
@@ -69,6 +70,7 @@ def lister_campagnes(
         requete = requete.where(Campagne.type_campagne_id == type_campagne_id)
 
     if recherche:
+        # %...% = "contient" en SQL. Cherche dans le code OU le nom.
         motif = f"%{recherche}%"
         requete = requete.where(
             Campagne.code.like(motif) | Campagne.nom.like(motif)
@@ -115,14 +117,19 @@ def activer_campagne(
 
     ancien_etat = campagne.actif
 
-    # Rien à faire si l'état demandé est déjà celui en place.
-    # On évite ainsi de polluer l'historique avec des lignes vides
+    # Si l'état demandé est déjà celui en place, on ne fait RIEN.
+    # Ça évite de polluer l'historique avec des lignes inutiles
     # (double clic, requête rejouée, deux onglets ouverts...).
     if ancien_etat == corps.actif:
         return campagne
 
+    # 1) on change l'état de la campagne
     campagne.actif = corps.actif
 
+    # 2) on trace le changement dans l'historique.
+    # Ces deux actions partent dans la MÊME session : soit les deux
+    # sont enregistrées ensemble (commit), soit aucune (rollback).
+    # Jamais "activée mais sans trace".
     session.add(
         CampagneHistorique(
             campagne_id=campagne.id,
@@ -135,9 +142,9 @@ def activer_campagne(
         )
     )
 
-    # Le commit est fait par obtenir_session à la fin de la requête.
-    # Le flush ci-dessous envoie les modifications à MySQL sans valider,
-    # afin que la réponse renvoyée soit bien à jour.
+    # flush = envoie les modifs à MySQL sans valider, pour que la
+    # réponse renvoyée soit bien à jour. Le commit final est fait par
+    # obtenir_session à la fin de la requête.
     session.flush()
     session.refresh(campagne)
 

@@ -1,21 +1,13 @@
-
-
 CREATE DATABASE IF NOT EXISTS brevo_app
     CHARACTER SET utf8mb4
     COLLATE utf8mb4_unicode_ci;
 
 -- Utilisateur dédié à l'application (jamais root)
--- Le mot de passe réel est dans app/backend/.env, jamais ici.
 CREATE USER IF NOT EXISTS 'brevo_app'@'localhost'
-    IDENTIFIED BY 'CHANGE_MOI';
+    IDENTIFIED BY 'Sou3200fiane670!';
 
--- Droits limités à cette seule base.
--- DROP et CREATE sont nécessaires pour gérer le schéma et les
--- migrations. En production, on créera un second compte sans ces
--- droits pour l'exécution courante de l'application.
-GRANT SELECT, INSERT, UPDATE, DELETE,
-      CREATE, ALTER, DROP, INDEX, REFERENCES,
-      CREATE TEMPORARY TABLES
+-- Droits limités à cette seule base
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES
     ON brevo_app.*
     TO 'brevo_app'@'localhost';
 

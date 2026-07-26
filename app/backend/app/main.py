@@ -67,13 +67,6 @@ app = FastAPI(
 )
 
 
-# ---------------------------------------------------------------------
-#  CORS
-#
-#  Le navigateur interdit par défaut à une page servie par
-#  localhost:5173 (React) d'appeler localhost:8000 (l'API).
-#  On autorise explicitement les origines listées dans le .env.
-# ---------------------------------------------------------------------
 app.add_middleware(
     CORSMiddleware,
     allow_origins=parametres.liste_cors_origins,

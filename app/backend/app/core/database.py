@@ -22,33 +22,22 @@ from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from app.core.config import parametres
 
 
-# ---------------------------------------------------------------------
-#  Le moteur : le pool de connexions
-# ---------------------------------------------------------------------
 moteur = create_engine(
     parametres.url_mysql,
 
-    # --- Dimensionnement du pool ---
     pool_size=5,          # connexions maintenues ouvertes en permanence
     max_overflow=10,      # connexions supplémentaires tolérées en pointe
     pool_timeout=30,      # attente max (secondes) si le pool est saturé
 
-    # --- Robustesse ---
-    # MySQL ferme les connexions inactives au bout de wait_timeout
-    # (8 heures par défaut). Sans ces deux réglages, la première
-    # requête du matin échouerait sur « MySQL server has gone away ».
+
     pool_pre_ping=True,   # teste la connexion avant de la donner
     pool_recycle=3600,    # recycle toute connexion vieille d'une heure
 
-    # --- Divers ---
     echo=False,           # passer à True pour voir le SQL généré
     future=True,
 )
 
 
-# ---------------------------------------------------------------------
-#  La fabrique de sessions
-# ---------------------------------------------------------------------
 Session = sessionmaker(
     bind=moteur,
     autocommit=False,     # on valide explicitement
@@ -57,9 +46,6 @@ Session = sessionmaker(
 )
 
 
-# ---------------------------------------------------------------------
-#  La classe mère des modèles
-# ---------------------------------------------------------------------
 class Base(DeclarativeBase):
     """Toutes les tables héritent de cette classe.
 
@@ -68,9 +54,6 @@ class Base(DeclarativeBase):
     """
 
 
-# ---------------------------------------------------------------------
-#  Dépendance FastAPI : une session par requête HTTP
-# ---------------------------------------------------------------------
 def obtenir_session() -> Generator[Session, None, None]:
     """Fournit une session, et garantit sa fermeture.
 
@@ -93,9 +76,6 @@ def obtenir_session() -> Generator[Session, None, None]:
         session.close()
 
 
-# ---------------------------------------------------------------------
-#  Vérification de la connexion
-# ---------------------------------------------------------------------
 def verifier_connexion() -> dict:
     """Teste la connexion et renvoie quelques informations.
 

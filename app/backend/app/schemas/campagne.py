@@ -27,9 +27,11 @@ class SchemaBase(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-# ---------------------------------------------------------------------
-#  Résumés — versions allégées, utilisées à l'intérieur d'une campagne
-# ---------------------------------------------------------------------
+# =====================================================================
+#  RÉSUMÉS — versions allégées, imbriquées dans une campagne.
+#  Quand une campagne renvoie son type/sa langue, on n'envoie que
+#  l'essentiel, pas toute la table.
+# =====================================================================
 class LangueResume(SchemaBase):
     id: int
     code: str = Field(description="Code à 2 lettres : FR, EN, ES")
@@ -60,13 +62,11 @@ class ListeBrevoResume(SchemaBase):
     nom: str
 
 
-# ---------------------------------------------------------------------
-#  Campagne — vue liste
-#
-#  Volontairement légère : c'est ce que le tableau de l'interface
-#  affichera. Pas besoin d'envoyer le SQL ni les dates techniques
-#  pour dessiner une ligne de tableau.
-# ---------------------------------------------------------------------
+# =====================================================================
+#  CAMPAGNE — vue LISTE (légère).
+#  C'est ce que le tableau de l'interface affiche. Inutile d'envoyer
+#  tout le détail pour dessiner une simple ligne de tableau.
+# =====================================================================
 class CampagneListe(SchemaBase):
     id: int
     code: str
@@ -90,14 +90,12 @@ class CampagneListe(SchemaBase):
     derniere_validation: datetime | None = None
     updated_at: datetime
 
-
-# ---------------------------------------------------------------------
-#  Campagne — vue détaillée
-#
-#  Ajoute le ciblage complet. Toujours PAS de sql_personnalise :
-#  il sera réservé à une route dédiée, accessible au seul rôle
-#  administrateur.
-# ---------------------------------------------------------------------
+# =====================================================================
+#  CAMPAGNE — vue DÉTAIL (complète).
+#  Hérite de CampagneListe (« = liste + champs en plus ») et ajoute le
+#  ciblage complet. Toujours PAS de sql_personnalise : réservé à une
+#  route dédiée, pour le seul rôle administrateur.
+# =====================================================================
 class CampagneDetail(CampagneListe):
     groupe_produit: GroupeProduitResume | None = None
     produits: list[ProduitResume] = Field(
@@ -119,14 +117,13 @@ class CampagneDetail(CampagneListe):
 
     created_at: datetime
 
-
-# ---------------------------------------------------------------------
-#  Entrées — ce que l'API ACCEPTE
-#
-#  Jusqu'ici tous les schémas décrivaient des sorties. Celui-ci décrit
-#  une entrée : Pydantic vérifie automatiquement le contenu envoyé par
-#  le navigateur avant que le code métier ne s'exécute.
-# ---------------------------------------------------------------------
+# =====================================================================
+#  SCHÉMA D'ENTRÉE — ce que l'API ACCEPTE (et non ce qu'elle renvoie).
+#  Pydantic vérifie AUTOMATIQUEMENT le contenu envoyé par le navigateur
+#  avant que le code métier ne s'exécute :
+#    actif = "peut-etre"   -> refusé (pas un booléen)
+#    motif de 300 car.     -> refusé (max 255)
+# =====================================================================
 class CampagneActivation(BaseModel):
     """Corps de la requête PATCH /campagnes/{id}/activer."""
 
@@ -147,9 +144,10 @@ class CampagneActivation(BaseModel):
         return valeur or None
 
 
-# ---------------------------------------------------------------------
-#  Historique
-# ---------------------------------------------------------------------
+# =====================================================================
+#  HISTORIQUE — une ligne de l'historique d'une campagne.
+#  Renvoyée par GET /campagnes/{id}/historique.
+# =====================================================================
 class HistoriqueEntree(SchemaBase):
     id: int
     action: str

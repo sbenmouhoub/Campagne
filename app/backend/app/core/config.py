@@ -36,31 +36,21 @@ class Parametres(BaseSettings):
         extra="ignore",         # une variable inconnue n'empêche pas le démarrage
     )
 
-    # ---------------------------------------------------------------
-    #  Base MySQL — OBLIGATOIRES (aucune valeur par défaut)
-    # ---------------------------------------------------------------
     mysql_host: str = "localhost"
     mysql_port: int = 3306
     mysql_database: str
     mysql_user: str
     mysql_password: str
 
-    # ---------------------------------------------------------------
-    #  Sécurité — OBLIGATOIRES
-    # ---------------------------------------------------------------
+
     secret_key: str
     encryption_key: str
 
-    # ---------------------------------------------------------------
-    #  Application
-    # ---------------------------------------------------------------
+
     environnement: str = "developpement"
     debug: bool = False
     cors_origins: str = "http://localhost:5173"
 
-    # ---------------------------------------------------------------
-    #  SQL Server — facultatifs pour l'instant
-    # ---------------------------------------------------------------
     gts_sql_server: str = ""
     gts_sql_database: str = ""
     gts_sql_uid: str = ""
@@ -73,18 +63,14 @@ class Parametres(BaseSettings):
     bi_sql_pwd: str = ""
     bi_sql_driver: str = "ODBC Driver 18 for SQL Server"
 
-    # ---------------------------------------------------------------
-    #  LDAP — facultatif pour l'instant
-    # ---------------------------------------------------------------
+
     ldap_actif: bool = False
     ldap_serveur: str = ""
     ldap_base_dn: str = ""
     ldap_bind_dn: str = ""
     ldap_bind_password: str = ""
 
-    # ===============================================================
-    #  Vérifications
-    # ===============================================================
+
 
     @field_validator("secret_key")
     @classmethod

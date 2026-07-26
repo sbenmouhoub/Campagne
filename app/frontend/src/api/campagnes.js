@@ -1,29 +1,30 @@
 import { client } from './client'
 
+// Ce fichier contient UN appel par action possible sur les campagnes.
+// Chaque fonction correspond à une route du backend (le "miroir" côté front).
+
 /**
- * Liste les campagnes, avec des filtres facultatifs.
+ * Récupère la liste des campagnes, avec des filtres facultatifs.
  *
- * Les filtres vides ne sont pas envoyés : inutile d'encombrer l'URL
- * avec des paramètres nuls.
+ * On n'ajoute à l'URL que les filtres réellement remplis, pour ne pas
+ * l'encombrer de paramètres vides.
  */
 export async function listerCampagnes({ actif, typeId, recherche } = {}) {
-  const params = {}
+  const params = {} // les filtres qui seront ajoutés à l'URL
 
   if (actif !== null && actif !== undefined) params.actif = actif
   if (typeId) params.type_campagne_id = typeId
-  // L'API exige au moins 2 caractères pour la recherche
+  // On n'envoie la recherche qu'à partir de 2 caractères (règle du backend)
   if (recherche && recherche.trim().length >= 2) {
     params.recherche = recherche.trim()
   }
 
   const donnees = await client.get('/campagnes', { params })
 
-  // Filet de sécurité.
-  //
-  // Si le proxy Vite n'est pas actif (typiquement après un changement
-  // de branche sans redémarrage), le serveur renvoie index.html au
-  // lieu du JSON. Sans ce contrôle, l'erreur n'apparaîtrait que plus
-  // loin, sous la forme d'une page blanche impossible à diagnostiquer.
+  // Filet de sécurité : on attend un tableau. Si le proxy Vite n'est pas
+  // actif (ex : après un changement de branche sans redémarrage), le
+  // serveur renvoie du HTML au lieu du JSON. On le détecte ici pour
+  // afficher un message clair, au lieu d'une page blanche indéchiffrable.
   if (!Array.isArray(donnees)) {
     throw new Error(
       "L'API a renvoyé une réponse inattendue. " +
@@ -40,11 +41,10 @@ export function obtenirCampagne(id) {
 }
 
 /**
- * Active ou désactive une campagne.
+ * Active ou désactive une campagne (le bouton ON/OFF).
  *
- * Le motif est facultatif, mais il est enregistré dans l'historique :
- * c'est lui qui permettra de répondre plus tard à « pourquoi cette
- * campagne a-t-elle été coupée ? ».
+ * Le motif est facultatif mais enregistré dans l'historique : il
+ * permettra plus tard de savoir POURQUOI une campagne a été coupée.
  */
 export function activerCampagne(id, actif, motif = null) {
   return client.patch(`/campagnes/${id}/activer`, { actif, motif })

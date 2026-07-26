@@ -22,13 +22,11 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.database import Base
 
 
-# ---------------------------------------------------------------------
-#  Table de liaison groupes <-> produits
-#
-#  Elle ne porte pas de logique propre : on la déclare donc en simple
-#  Table plutôt qu'en classe. SQLAlchemy s'en sert pour construire la
-#  relation « un groupe contient plusieurs produits ».
-# ---------------------------------------------------------------------
+# Table de LIAISON entre les groupes et les produits.
+# Elle ne porte aucune logique propre (juste "tel produit est dans tel
+# groupe"), on la déclare donc comme simple Table et non comme classe.
+# La clé primaire porte sur les DEUX colonnes : un produit ne peut pas
+# être ajouté deux fois au même groupe.
 groupe_produit_items = Table(
     "groupe_produit_items",
     Base.metadata,
@@ -72,6 +70,8 @@ class Produit(Base):
     __tablename__ = "produits"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    # BigInteger (et pas Integer) car les identifiants GTS font 19 chiffres :
+    # un entier classique déborderait et tronquerait la valeur.
     gts_produit_id: Mapped[int] = mapped_column(BigInteger)
     libelle: Mapped[str] = mapped_column(String(150))
     code_produit: Mapped[str | None] = mapped_column(String(30))

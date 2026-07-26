@@ -1,42 +1,5 @@
--- ============================================================
---  06 — EXÉCUTION, LOGS, STATISTIQUES, CONFIGURATION
---
---  Remplace :
---    - les fichiers .log écrits sur disque par lib_log.py
---    - la table BI BRV_FIABILITE_TRANSACTIONNEL
---    - le script fiabilite_contacts_charges.py
---
---  Rappel du défaut corrigé ici : aujourd'hui le lien entre une
---  campagne et sa statistique se fait par COMPARAISON DE CHAÎNES
---  sur le tag. Or les tags de campagnes.py et ceux de
---  fiabilite_contacts_charges.py ne correspondent pas :
---      "Campagne_préparation_VG_FR"
---      "Campagne_préparation_visite_guidée_FR"
---  L'UPDATE ne trouve donc jamais sa ligne, et NB_EMAILS_ENVOYES
---  reste à 0 en permanence.
---
---  Ici, le lien est une CLÉ ÉTRANGÈRE. Il ne peut plus se rompre.
---
---  Exécution :
---    python executer.py 06_execution_suivi.sql
--- ============================================================
-
 USE brevo_app;
 
-
--- ------------------------------------------------------------
---  24. EXECUTIONS
---
---  Une ligne par lancement de campagne, réussi ou non.
---
---  Le statut 'ignore' correspond au `continue` du moteur actuel
---  quand la campagne est désactivée : aujourd'hui il ne laisse
---  aucune trace. Ici, on saura qu'elle a été volontairement
---  sautée, et pourquoi.
---
---  `sql_execute` conserve la requête réellement envoyée à GTS.
---  Indispensable pour comprendre un import qui remonte 0 contact.
--- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS executions (
     id                     BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     campagne_id            INT UNSIGNED    NOT NULL,
@@ -80,19 +43,6 @@ CREATE TABLE IF NOT EXISTS executions (
   COMMENT = 'Historique des exécutions de campagnes';
 
 
--- ------------------------------------------------------------
---  25. EXECUTION_LOGS
---
---  Le détail étape par étape. Remplace les fichiers .log.
---
---  Pourquoi en base plutôt qu'en fichier ?
---    - consultable depuis l'interface, filtrable, exportable
---    - rattaché à son exécution par clé étrangère
---    - plus de fichiers nommés d'après sys.argv[0]
---
---  DATETIME(3) = précision à la milliseconde. Nécessaire pour
---  ordonner correctement des étapes rapprochées.
--- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS execution_logs (
     id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     execution_id  BIGINT UNSIGNED NOT NULL,
@@ -119,15 +69,6 @@ CREATE TABLE IF NOT EXISTS execution_logs (
   COMMENT = 'Journal détaillé, étape par étape';
 
 
--- ------------------------------------------------------------
---  26. CAMPAGNE_HISTORIQUE
---
---  Qui a modifié quoi, quand, et pourquoi.
---
---  Une ligne par champ modifié : on sait précisément que
---  « Sophie a désactivé PREP_BRUNCH le 12/08 à 14h32,
---    motif : fermeture du restaurant ».
--- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS campagne_historique (
     id                BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     campagne_id       INT UNSIGNED    NOT NULL,
@@ -159,21 +100,6 @@ CREATE TABLE IF NOT EXISTS campagne_historique (
   COMMENT = 'Journal des modifications de campagnes';
 
 
--- ------------------------------------------------------------
---  27. STATISTIQUES_CAMPAGNES
---
---  Remplace BRV_FIABILITE_TRANSACTIONNEL.
---
---  Le lien vers la campagne est une CLÉ ÉTRANGÈRE, plus une
---  comparaison de chaînes sur le tag. C'est ce qui corrige le
---  défaut où NB_EMAILS_ENVOYES restait à 0.
---
---  Les 3 premières colonnes viennent de NOUS (ce qu'on a extrait
---  et chargé). Les suivantes viennent de l'API Brevo.
---
---  UNIQUE (campagne_id, date_envoi) : la synchronisation peut
---  tourner plusieurs fois par jour sans créer de doublons.
--- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS statistiques_campagnes (
     id                     BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     campagne_id            INT UNSIGNED    NOT NULL,
@@ -214,12 +140,6 @@ CREATE TABLE IF NOT EXISTS statistiques_campagnes (
   COMMENT = 'Statistiques par campagne et par jour';
 
 
--- ------------------------------------------------------------
---  28. NOTIFICATIONS                                    [V2]
---
---  Règles d'alerte : quel événement, vers qui, quand.
---  Table créée maintenant pour éviter une migration en V2.
--- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS notifications (
     id               SMALLINT UNSIGNED NOT NULL AUTO_INCREMENT,
     nom              VARCHAR(100)      NOT NULL,
@@ -242,12 +162,6 @@ CREATE TABLE IF NOT EXISTS notifications (
   COMMENT = 'Règles de notification (V2)';
 
 
--- ------------------------------------------------------------
---  29. NOTIFICATIONS_ENVOYEES                           [V2]
---
---  Trace des envois : permet de savoir si l'alerte est bien
---  partie, et d'éviter d'envoyer dix fois la même.
--- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS notifications_envoyees (
     id               BIGINT UNSIGNED   NOT NULL AUTO_INCREMENT,
     notification_id  SMALLINT UNSIGNED NOT NULL,
@@ -274,19 +188,6 @@ CREATE TABLE IF NOT EXISTS notifications_envoyees (
   COMMENT = 'Historique des notifications envoyées (V2)';
 
 
--- ------------------------------------------------------------
---  30. PARAMETRES
---
---  La configuration générale, modifiable depuis l'interface :
---  durée de rétention des logs, serveur SMTP, délais d'attente
---  Brevo, seuils d'alerte...
---
---  `modifiable = FALSE` protège les paramètres techniques qu'un
---  utilisateur ne doit pas pouvoir changer depuis l'écran.
---
---  La clé est la clé primaire : pas d'identifiant numérique,
---  on accède toujours par le nom du paramètre.
--- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS parametres (
     cle          VARCHAR(80)  NOT NULL,
     valeur       TEXT         NULL,
@@ -312,9 +213,6 @@ CREATE TABLE IF NOT EXISTS parametres (
   COMMENT = 'Configuration générale de l''application';
 
 
--- ------------------------------------------------------------
---  Vérification
--- ------------------------------------------------------------
 SELECT COUNT(*) AS Nombre_total_de_tables
 FROM information_schema.TABLES
 WHERE TABLE_SCHEMA = 'brevo_app';
