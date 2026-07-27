@@ -99,21 +99,27 @@ export function CampagneDetail() {
           {campagne.type.libelle} · {campagne.sens_decalage}
         </Champ>
         <Champ libelle="Langue">
-          {campagne.langue ? campagne.langue.libelle_affichage : 'Toutes'}
+          {campagne.langue
+            ? campagne.langue.libelle_affichage
+            : 'Aucun filtre de langue'}
         </Champ>
-        <Champ libelle="Mode produits">
-          <Badge variante={campagne.mode_produits === 'EXCLURE' ? 'alerte' : 'doux'}>
-            {campagne.mode_produits}
-          </Badge>
+        <Champ libelle="Ciblage produits">
+          {explicationMode(campagne.mode_produits)}
         </Champ>
         <Champ libelle="Groupe de produits">
-          {campagne.groupe_produit ? campagne.groupe_produit.nom : '—'}
+          {campagne.groupe_produit
+            ? campagne.groupe_produit.nom
+            : 'Aucun groupe'}
         </Champ>
-        <Champ libelle="Séance requise">
-          {campagne.exiger_seance ? 'Oui' : 'Non'}
+        <Champ libelle="Séance">
+          {campagne.exiger_seance
+            ? 'Uniquement les produits avec un horaire de visite (exclut cartes cadeaux, abonnements…)'
+            : 'Tous les produits, avec ou sans horaire'}
         </Champ>
-        <Champ libelle="Passage requis">
-          {campagne.exiger_passage ? 'Oui' : 'Non'}
+        <Champ libelle="Passage">
+          {campagne.exiger_passage
+            ? 'Uniquement les clients réellement venus (scan au contrôle d’accès)'
+            : 'Pas de vérification de présence'}
         </Champ>
 
         <div className="pt-2">
@@ -206,6 +212,13 @@ function couleurAction(action) {
   if (action === 'desactivation') return 'alerte'
   if (action === 'modification') return 'doux'
   return 'succes'
+}
+
+/** Phrase lisible expliquant le mode de ciblage des produits. */
+function explicationMode(mode) {
+  if (mode === 'INCLURE') return 'Cible uniquement les produits listés ci-dessous'
+  if (mode === 'EXCLURE') return 'Cible tous les produits SAUF ceux listés ci-dessous'
+  return 'Aucun filtre sur les produits'
 }
 
 /** Transforme "2026-07-27T09:42:00" en "27/07 09:42". */

@@ -358,7 +358,7 @@ export function CampagneModifier() {
             "" -> null (Toutes),  "1" -> 1 (Français). */}
         <ChampFormulaire
           libelle="Langue"
-          aide="« Toutes les langues » = aucun filtre de langue (campagnes génériques)."
+          aide="« Aucun filtre de langue » = la campagne prend les clients quelle que soit leur langue (campagnes génériques)."
         >
           <select
             value={brouillon.langue_id ?? ''}
@@ -370,7 +370,7 @@ export function CampagneModifier() {
             }
             className={champStyle}
           >
-            <option value="">Toutes les langues</option>
+            <option value="">Aucun filtre de langue</option>
             {referentiels?.langues.map((l) => (
               <option key={l.id} value={l.id}>
                 {l.libelle_affichage}

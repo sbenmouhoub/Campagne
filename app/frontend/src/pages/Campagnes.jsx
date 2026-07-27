@@ -16,6 +16,8 @@ export function PageCampagnes() {
   const [typeId, setTypeId] = useState('')
   const [etat, setEtat] = useState('')
   const [erreurAction, setErreurAction] = useState(null)
+  // Action groupée en attente de confirmation (ou null si aucune)
+  const [confirmation, setConfirmation] = useState(null)
 
   // On retarde la recherche de 300 ms : un seul appel API quand on
   // arrête de taper, au lieu d'un par lettre.
@@ -80,6 +82,35 @@ export function PageCampagnes() {
     },
   })
 
+  // Bascule GROUPÉE : active/désactive plusieurs campagnes d'un coup.
+  // On réutilise la même route que le bouton ON/OFF individuel.
+  const basculeGroupee = useMutation({
+    mutationFn: async ({ cibles, actif }) => {
+      // On ne bascule QUE les campagnes qui doivent réellement changer.
+      const aChanger = cibles.filter((c) => c.actif !== actif)
+      await Promise.all(aChanger.map((c) => activerCampagne(c.id, actif)))
+      return aChanger.length
+    },
+    onSuccess: () => {
+      clientRequetes.invalidateQueries({ queryKey: ['campagnes'] })
+      setConfirmation(null)
+    },
+    onError: (err) => {
+      setErreurAction(err.message)
+      setConfirmation(null)
+    },
+  })
+
+  // Prépare une action groupée et ouvre la fenêtre de confirmation.
+  // portee : 'PREPARATION' | 'REMERCIEMENT' | 'TOUTES'
+  function demanderBascule(portee, actif) {
+    setErreurAction(null)
+    const cibles = (campagnes ?? []).filter((c) =>
+      portee === 'TOUTES' ? true : c.type.code === portee,
+    )
+    setConfirmation({ portee, actif, cibles })
+  }
+
   const aucunFiltre = !recherche && !typeId && !etat
 
   return (
@@ -99,6 +130,11 @@ export function PageCampagnes() {
           setEtat('')
         }}
         aucunFiltre={aucunFiltre}
+      />
+
+      <ActionsGroupees
+        onBasculer={demanderBascule}
+        enCours={basculeGroupee.isPending}
       />
 
       {erreurAction && (
@@ -145,10 +181,119 @@ export function PageCampagnes() {
       <p className="mt-4 text-center text-xs text-slate-400">
         Chaque changement est enregistré dans l&apos;historique de la campagne
       </p>
+
+      {/* Fenêtre de confirmation des actions groupées */}
+      {confirmation && (
+        <DialogueConfirmation
+          confirmation={confirmation}
+          enCours={basculeGroupee.isPending}
+          onAnnuler={() => setConfirmation(null)}
+          onConfirmer={() =>
+            basculeGroupee.mutate({
+              cibles: confirmation.cibles,
+              actif: confirmation.actif,
+            })
+          }
+        />
+      )}
     </div>
   )
 }
 
+
+/* ------------------------------------------------------------------ */
+/*  Barre d'actions groupées : activer/désactiver par groupe          */
+/* ------------------------------------------------------------------ */
+
+function ActionsGroupees({ onBasculer, enCours }) {
+  // Chaque ligne : un libellé + les 2 boutons Activer / Désactiver
+  const lignes = [
+    { portee: 'PREPARATION', libelle: 'Préparations' },
+    { portee: 'REMERCIEMENT', libelle: 'Remerciements' },
+    { portee: 'TOUTES', libelle: 'Toutes' },
+  ]
+
+  return (
+    <div className="mt-4 ml-auto w-fit rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+        Actions groupées
+      </p>
+      <div className="space-y-2">
+        {lignes.map(({ portee, libelle }) => (
+          <div key={portee} className="flex items-center gap-3">
+            <span className="w-32 text-sm font-medium text-slate-700">
+              {libelle}
+            </span>
+            <button
+              type="button"
+              disabled={enCours}
+              onClick={() => onBasculer(portee, true)}
+              className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-sm font-medium text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-50"
+            >
+              Activer
+            </button>
+            <button
+              type="button"
+              disabled={enCours}
+              onClick={() => onBasculer(portee, false)}
+              className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-sm font-medium text-red-700 transition hover:bg-red-100 disabled:opacity-50"
+            >
+              Désactiver
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/*  Fenêtre de confirmation d'une action groupée                      */
+/* ------------------------------------------------------------------ */
+
+function DialogueConfirmation({ confirmation, enCours, onAnnuler, onConfirmer }) {
+  const { actif, cibles } = confirmation
+  const verbe = actif ? 'Activer' : 'Désactiver'
+  // On compte celles qui vont VRAIMENT changer (les autres sont déjà OK)
+  const aChanger = cibles.filter((c) => c.actif !== actif).length
+
+  return (
+    // Fond semi-transparent qui couvre l'écran
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
+      <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+        <h3 className="text-lg font-semibold text-slate-900">
+          {verbe} {cibles.length} campagne{cibles.length > 1 ? 's' : ''} ?
+        </h3>
+        <p className="mt-2 text-sm text-slate-500">
+          {aChanger === 0
+            ? 'Aucune campagne à modifier : elles sont déjà dans cet état.'
+            : `${aChanger} campagne${aChanger > 1 ? 's' : ''} sera modifiée${aChanger > 1 ? 's' : ''}. Chaque changement est tracé dans l'historique.`}
+        </p>
+
+        <div className="mt-6 flex justify-end gap-3">
+          <button
+            type="button"
+            onClick={onAnnuler}
+            disabled={enCours}
+            className="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 disabled:opacity-50"
+          >
+            Annuler
+          </button>
+          <button
+            type="button"
+            onClick={onConfirmer}
+            disabled={enCours || aChanger === 0}
+            className={`rounded-lg px-4 py-2 text-sm font-medium text-white transition disabled:opacity-50 ${
+              actif ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-red-600 hover:bg-red-700'
+            }`}
+          >
+            {enCours ? 'En cours…' : 'Confirmer'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 function EnTete({ campagnes, enCours }) {
   const total = campagnes?.length ?? 0
