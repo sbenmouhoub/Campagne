@@ -18,6 +18,8 @@ export function PageCampagnes() {
   const [erreurAction, setErreurAction] = useState(null)
   // Action groupée en attente de confirmation (ou null si aucune)
   const [confirmation, setConfirmation] = useState(null)
+  // Portée choisie dans le menu des actions groupées
+  const [portee, setPortee] = useState('TOUTES')
 
   // On retarde la recherche de 300 ms : un seul appel API quand on
   // arrête de taper, au lieu d'un par lettre.
@@ -133,6 +135,9 @@ export function PageCampagnes() {
       />
 
       <ActionsGroupees
+        campagnes={campagnes}
+        portee={portee}
+        setPortee={setPortee}
         onBasculer={demanderBascule}
         enCours={basculeGroupee.isPending}
       />
@@ -205,43 +210,54 @@ export function PageCampagnes() {
 /*  Barre d'actions groupées : activer/désactiver par groupe          */
 /* ------------------------------------------------------------------ */
 
-function ActionsGroupees({ onBasculer, enCours }) {
-  // Chaque ligne : un libellé + les 2 boutons Activer / Désactiver
-  const lignes = [
-    { portee: 'PREPARATION', libelle: 'Préparations' },
-    { portee: 'REMERCIEMENT', libelle: 'Remerciements' },
-    { portee: 'TOUTES', libelle: 'Toutes' },
+function ActionsGroupees({ campagnes, portee, setPortee, onBasculer, enCours }) {
+  // Les types présents dans les campagnes, sans doublon. Le menu se
+  // remplit donc TOUT SEUL : un nouveau type de campagne y apparaît
+  // dès qu'au moins une campagne l'utilise, sans toucher au code.
+  const typesPresents = [
+    ...new Map((campagnes ?? []).map((c) => [c.type.code, c.type])).values(),
   ]
+
+  const styleChamp =
+    'rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 ' +
+    'focus:border-marque-500 focus:outline-none focus:ring-2 focus:ring-marque-100'
 
   return (
     <div className="mt-4 ml-auto w-fit rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
       <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
         Actions groupées
       </p>
-      <div className="space-y-2">
-        {lignes.map(({ portee, libelle }) => (
-          <div key={portee} className="flex items-center gap-3">
-            <span className="w-32 text-sm font-medium text-slate-700">
-              {libelle}
-            </span>
-            <button
-              type="button"
-              disabled={enCours}
-              onClick={() => onBasculer(portee, true)}
-              className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-sm font-medium text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-50"
-            >
-              Activer
-            </button>
-            <button
-              type="button"
-              disabled={enCours}
-              onClick={() => onBasculer(portee, false)}
-              className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-sm font-medium text-red-700 transition hover:bg-red-100 disabled:opacity-50"
-            >
-              Désactiver
-            </button>
-          </div>
-        ))}
+      <div className="flex flex-wrap items-center gap-3">
+        {/* Filtre par type — inclut « Toutes » + chaque type existant */}
+        <select
+          value={portee}
+          onChange={(e) => setPortee(e.target.value)}
+          className={styleChamp}
+        >
+          <option value="TOUTES">Toutes les campagnes</option>
+          {typesPresents.map((t) => (
+            <option key={t.code} value={t.code}>
+              {t.libelle}
+            </option>
+          ))}
+        </select>
+
+        <button
+          type="button"
+          disabled={enCours}
+          onClick={() => onBasculer(portee, true)}
+          className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-sm font-medium text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-50"
+        >
+          Activer
+        </button>
+        <button
+          type="button"
+          disabled={enCours}
+          onClick={() => onBasculer(portee, false)}
+          className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-sm font-medium text-red-700 transition hover:bg-red-100 disabled:opacity-50"
+        >
+          Désactiver
+        </button>
       </div>
     </div>
   )
