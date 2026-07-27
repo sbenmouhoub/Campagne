@@ -53,6 +53,11 @@ export function CampagneModifier() {
         // langue_id peut être null (« Toutes les langues »)
         langue_id: campagne.langue ? campagne.langue.id : null,
         brevo_liste_id: campagne.liste_brevo.id,
+        // A2-b : type et ses réglages liés
+        type_campagne_id: campagne.type.id,
+        decalage_jours: campagne.decalage_jours,
+        exiger_passage: campagne.exiger_passage,
+        exiger_seance: campagne.exiger_seance,
       })
     }
   }, [campagne])
@@ -95,6 +100,25 @@ export function CampagneModifier() {
     setBrouillon((b) => ({ ...b, [champ]: valeur }))
   }
 
+  /**
+   * Changement de TYPE : on applique automatiquement les valeurs par
+   * défaut du type choisi (décalage, passage, séance), tout en laissant
+   * l'utilisateur les corriger ensuite.
+   */
+  function changerType(nouveauTypeId) {
+    const t = referentiels?.types.find((x) => x.id === nouveauTypeId)
+    setBrouillon((b) => ({
+      ...b,
+      type_campagne_id: nouveauTypeId,
+      // Si le type est trouvé, on adopte ses réglages par défaut
+      ...(t && {
+        decalage_jours: t.decalage_jours_defaut,
+        exiger_passage: t.exiger_passage_defaut,
+        exiger_seance: t.exiger_seance_defaut,
+      }),
+    }))
+  }
+
   function enregistrer() {
     setMessageErreur(null)
     setMessageSucces(null)
@@ -114,6 +138,16 @@ export function CampagneModifier() {
       champs.langue_id = brouillon.langue_id
     if (brouillon.brevo_liste_id !== campagne.liste_brevo.id)
       champs.brevo_liste_id = brouillon.brevo_liste_id
+
+    // A2-b : type et réglages liés
+    if (brouillon.type_campagne_id !== campagne.type.id)
+      champs.type_campagne_id = brouillon.type_campagne_id
+    if (Number(brouillon.decalage_jours) !== campagne.decalage_jours)
+      champs.decalage_jours = Number(brouillon.decalage_jours)
+    if (brouillon.exiger_passage !== campagne.exiger_passage)
+      champs.exiger_passage = brouillon.exiger_passage
+    if (brouillon.exiger_seance !== campagne.exiger_seance)
+      champs.exiger_seance = brouillon.exiger_seance
 
     if (Object.keys(champs).length === 0) {
       setMessageSucces('Aucune modification à enregistrer.')
@@ -157,6 +191,54 @@ export function CampagneModifier() {
 
       {/* Le formulaire */}
       <div className="mt-6 space-y-5 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        {/* --- Menu TYPE (change décalage/passage automatiquement) --- */}
+        <ChampFormulaire
+          libelle="Type"
+          aide="Changer le type ajuste automatiquement le décalage et le passage. Vous pouvez ensuite les corriger."
+        >
+          <select
+            value={brouillon.type_campagne_id}
+            onChange={(e) => changerType(Number(e.target.value))}
+            className={champStyle}
+          >
+            {referentiels?.types.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.libelle}
+              </option>
+            ))}
+          </select>
+        </ChampFormulaire>
+
+        {/* Décalage + les 2 cases sur la MÊME ligne.
+            items-start = tout est aligné en haut, donc les cases ne
+            bougent pas même si le décalage a un texte d'aide en dessous. */}
+        <div className="flex flex-wrap items-start gap-8">
+          <ChampFormulaire
+            libelle="Décalage (jours)"
+            aide="+1 = demain · -2 = il y a 2 jours"
+          >
+            <input
+              type="number"
+              min={-30}
+              max={30}
+              value={brouillon.decalage_jours}
+              onChange={(e) => majBrouillon('decalage_jours', e.target.value)}
+              className={`${champStyle} w-24`}
+            />
+          </ChampFormulaire>
+
+          <ChampCase
+            libelle="Passage requis"
+            coche={brouillon.exiger_passage}
+            onChange={(v) => majBrouillon('exiger_passage', v)}
+          />
+          <ChampCase
+            libelle="Séance requise"
+            coche={brouillon.exiger_seance}
+            onChange={(v) => majBrouillon('exiger_seance', v)}
+          />
+        </div>
+
         <ChampFormulaire libelle="Nom">
           <input
             type="text"
@@ -279,6 +361,32 @@ function ChampFormulaire({ libelle, aide, children }) {
       </label>
       {children}
       {aide && <p className="mt-1 text-xs text-slate-400">{aide}</p>}
+    </div>
+  )
+}
+
+/** Une case à cocher (Oui / Non) avec son libellé.
+ *
+ * La largeur du bloc et celle du « Oui/Non » sont fixées : cocher ou
+ * décocher ne décale donc jamais la mise en page.
+ */
+function ChampCase({ libelle, coche, onChange }) {
+  return (
+    <div className="w-40">
+      <span className="mb-1 block text-sm font-medium text-slate-700">
+        {libelle}
+      </span>
+      <label className="inline-flex cursor-pointer items-center gap-2">
+        <input
+          type="checkbox"
+          checked={coche}
+          onChange={(e) => onChange(e.target.checked)}
+          className="h-4 w-4 rounded border-slate-300 text-marque-600 focus:ring-marque-500"
+        />
+        <span className="inline-block w-8 text-sm text-slate-600">
+          {coche ? 'Oui' : 'Non'}
+        </span>
+      </label>
     </div>
   )
 }

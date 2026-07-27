@@ -186,6 +186,26 @@ class CampagneModification(BaseModel):
         description="Liste Brevo de destination",
     )
 
+    # --- A2-b : le type et ses réglages liés ---
+    # Le front ajuste décalage/passage selon le type, mais l'utilisateur
+    # peut les corriger : on les accepte donc séparément.
+    type_campagne_id: int | None = Field(
+        default=None, ge=1,
+        description="Type de campagne (préparation, remerciement...)",
+    )
+    decalage_jours: int | None = Field(
+        default=None, ge=-30, le=30,
+        description="Jours par rapport à aujourd'hui (+1 = demain, -2 = il y a 2 jours)",
+    )
+    exiger_passage: bool | None = Field(
+        default=None,
+        description="Le client doit être venu (contrôle d'accès validé)",
+    )
+    exiger_seance: bool | None = Field(
+        default=None,
+        description="Le produit doit avoir un horaire de séance",
+    )
+
     motif: str | None = Field(
         default=None, max_length=255,
         description="Raison de la modification, enregistrée dans l'historique",

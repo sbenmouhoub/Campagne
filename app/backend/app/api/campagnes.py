@@ -16,6 +16,7 @@ from app.models import (
     GroupeProduit,
     Langue,
     ListeBrevo,
+    TypeCampagne,
 )
 from app.schemas import (
     CampagneActivation,
@@ -129,6 +130,7 @@ def modifier_campagne(
     champs_modifiables = (
         "nom", "description", "tag_bi", "seuil_min_contacts",
         "langue_id", "brevo_liste_id",
+        "type_campagne_id", "decalage_jours", "exiger_passage", "exiger_seance",
     )
     valeurs_envoyees = corps.model_dump(exclude_unset=True)
 
@@ -148,6 +150,14 @@ def modifier_campagne(
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=f"Liste Brevo {valeurs_envoyees['brevo_liste_id']} introuvable",
+            )
+
+    if valeurs_envoyees.get("type_campagne_id") is not None:
+        existe = session.get(TypeCampagne, valeurs_envoyees["type_campagne_id"])
+        if existe is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Type {valeurs_envoyees['type_campagne_id']} introuvable",
             )
 
     nb_changements = 0
@@ -273,6 +283,10 @@ LIBELLES_CHAMPS = {
     "seuil_min_contacts": "seuil minimum",
     "langue_id": "langue",
     "brevo_liste_id": "liste Brevo",
+    "type_campagne_id": "type",
+    "decalage_jours": "décalage (jours)",
+    "exiger_passage": "passage requis",
+    "exiger_seance": "séance requise",
 }
 
 
@@ -293,6 +307,14 @@ def _valeur_lisible(session: Session, champ: str, valeur) -> str:
     if champ == "brevo_liste_id":
         liste = session.get(ListeBrevo, valeur)
         return f"{liste.list_id_brevo} — {liste.nom}" if liste else str(valeur)
+
+    if champ == "type_campagne_id":
+        type_c = session.get(TypeCampagne, valeur)
+        return type_c.libelle if type_c else str(valeur)
+
+    # Booléens : Oui / Non plutôt que True / False
+    if isinstance(valeur, bool):
+        return "Oui" if valeur else "Non"
 
     return str(valeur)
 
