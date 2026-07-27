@@ -50,6 +50,18 @@ export function activerCampagne(id, actif, motif = null) {
   return client.patch(`/campagnes/${id}/activer`, { actif, motif })
 }
 
+/**
+ * Modifie les champs simples d'une campagne (nom, description, tag BI,
+ * seuil minimum).
+ *
+ * `champs` ne contient QUE ce qui change (ex : { nom: "..." }). Les
+ * champs absents ne sont pas touchés. Chaque champ modifié est tracé
+ * dans l'historique côté backend.
+ */
+export function modifierCampagne(id, champs) {
+  return client.put(`/campagnes/${id}`, champs)
+}
+
 /** Historique des changements d'une campagne, du plus récent au plus ancien. */
 export function historiqueCampagne(id, limite = 50) {
   return client.get(`/campagnes/${id}/historique`, { params: { limite } })

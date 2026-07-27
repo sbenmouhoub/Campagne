@@ -7,33 +7,24 @@ import { Interrupteur } from '../composants/Interrupteur'
 import { Chargement, Erreur } from '../composants/Etats'
 
 /**
- * Fiche détail d'une campagne.
+ * Fiche détail d'une campagne — en LECTURE SEULE.
  *
- * S'affiche à l'adresse /campagnes/:id (ex : /campagnes/3).
- * En LECTURE SEULE pour l'instant : elle montre tout le ciblage et
- * l'historique. L'édition viendra à l'étape suivante.
+ * S'affiche à /campagnes/:id. Elle montre tout le ciblage et
+ * l'historique. La modification se fait sur une PAGE DÉDIÉE
+ * (/campagnes/:id/modifier), accessible par le bouton "Modifier".
  */
 export function CampagneDetail() {
-  // useParams lit le ":id" dans l'URL. Il arrive en texte ("3"),
-  // on le convertit en nombre.
   const { id } = useParams()
   const campagneId = Number(id)
-
-  // useNavigate permet de changer de page par code (le bouton "Retour").
   const navigate = useNavigate()
 
   // 1re requête : le détail de la campagne
-  const {
-    data: campagne,
-    isLoading,
-    error,
-    refetch,
-  } = useQuery({
+  const { data: campagne, isLoading, error, refetch } = useQuery({
     queryKey: ['campagne', campagneId],
     queryFn: () => obtenirCampagne(campagneId),
   })
 
-  // 2e requête : l'historique. Elle tourne EN PARALLÈLE de la première.
+  // 2e requête : l'historique (en parallèle)
   const { data: historique } = useQuery({
     queryKey: ['campagne-historique', campagneId],
     queryFn: () => historiqueCampagne(campagneId),
@@ -73,7 +64,7 @@ export function CampagneDetail() {
 
       {/* ---- BLOC 1 : EN-TÊTE ---- */}
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
+        <div className="min-w-0">
           <div className="flex items-center gap-3">
             <h1 className="text-2xl font-semibold text-slate-900">
               {campagne.code}
@@ -88,8 +79,8 @@ export function CampagneDetail() {
           )}
         </div>
 
-        {/* Interrupteur : lecture seule ici (pas de onChange).
-            On l'activera depuis la fiche à l'étape édition. */}
+        {/* État ON/OFF (lecture seule). La modification se fait depuis
+            le tableau, via le bouton "Modifier". */}
         <div className="flex flex-col items-center gap-1">
           <Interrupteur actif={campagne.actif} libelle={`État de ${campagne.code}`} />
           <span
@@ -125,7 +116,6 @@ export function CampagneDetail() {
           {campagne.exiger_passage ? 'Oui' : 'Non'}
         </Champ>
 
-        {/* La liste complète des produits concernés (groupe + individuels) */}
         <div className="pt-2">
           <p className="mb-2 text-sm font-medium text-slate-700">
             {campagne.mode_produits === 'EXCLURE' ? 'Produits exclus' : 'Produits ciblés'}{' '}
@@ -170,18 +160,17 @@ export function CampagneDetail() {
         ) : (
           <ul className="divide-y divide-slate-100">
             {historique.map((h) => (
-              <li key={h.id} className="flex items-center gap-3 py-2 text-sm">
+              <li key={h.id} className="flex flex-wrap items-center gap-3 py-2 text-sm">
                 <span className="w-32 shrink-0 text-slate-400">
                   {formaterDate(h.horodatage)}
                 </span>
-                <Badge
-                  variante={h.action === 'desactivation' ? 'alerte' : 'succes'}
-                >
-                  {h.action}
-                </Badge>
-                <span className="text-slate-500">
-                  {h.motif || ''}
-                </span>
+                <Badge variante={couleurAction(h.action)}>{h.action}</Badge>
+                {h.champ && (
+                  <span className="text-slate-600">
+                    {h.champ} : {h.ancienne_valeur} → {h.nouvelle_valeur}
+                  </span>
+                )}
+                {h.motif && <span className="text-slate-400">· {h.motif}</span>}
               </li>
             ))}
           </ul>
@@ -192,10 +181,7 @@ export function CampagneDetail() {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Petits composants d'affichage, réutilisés dans la page            */
-/* ------------------------------------------------------------------ */
 
-/** Un bloc titré (Ciblage, Envoi Brevo, Historique...). */
 function Section({ titre, children }) {
   return (
     <section className="mt-8 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -207,7 +193,6 @@ function Section({ titre, children }) {
   )
 }
 
-/** Une ligne "libellé : valeur". */
 function Champ({ libelle, children }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -215,6 +200,12 @@ function Champ({ libelle, children }) {
       <span className="text-sm font-medium text-slate-900">{children}</span>
     </div>
   )
+}
+
+function couleurAction(action) {
+  if (action === 'desactivation') return 'alerte'
+  if (action === 'modification') return 'doux'
+  return 'succes'
 }
 
 /** Transforme "2026-07-27T09:42:00" en "27/07 09:42". */

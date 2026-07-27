@@ -4,6 +4,7 @@ from app.schemas.campagne import (
     CampagneActivation,
     CampagneDetail,
     CampagneListe,
+    CampagneModification,
     GroupeProduitResume,
     HistoriqueEntree,
     LangueResume,
@@ -21,5 +22,6 @@ __all__ = [
     "CampagneListe",
     "CampagneDetail",
     "CampagneActivation",
+    "CampagneModification",
     "HistoriqueEntree",
 ]

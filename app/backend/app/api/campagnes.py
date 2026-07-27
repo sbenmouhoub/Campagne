@@ -15,6 +15,7 @@ from app.schemas import (
     CampagneActivation,
     CampagneDetail,
     CampagneListe,
+    CampagneModification,
     HistoriqueEntree,
 )
 
@@ -96,6 +97,68 @@ def obtenir_campagne(
     session: Session = Depends(obtenir_session),
 ) -> Campagne:
     return _charger_ou_404(session, campagne_id)
+
+
+@routeur.put(
+    "/{campagne_id}",
+    response_model=CampagneDetail,
+    summary="Modifier les champs simples d'une campagne",
+    description=(
+        "Modifie nom, description, tag BI et seuil minimum. "
+        "Seuls les champs envoyés sont changés. Chaque champ modifié "
+        "est tracé dans l'historique (une ligne par champ)."
+    ),
+    responses={404: {"description": "Campagne introuvable"}},
+)
+def modifier_campagne(
+    campagne_id: int,
+    corps: CampagneModification,
+    session: Session = Depends(obtenir_session),
+) -> Campagne:
+    campagne = _charger_ou_404(session, campagne_id)
+
+    # Les champs qu'on autorise à modifier à cette étape (A1).
+    # On ne prend QUE ceux réellement envoyés (exclude_unset) : un champ
+    # absent = « ne pas toucher », un champ présent = « remplacer ».
+    champs_modifiables = ("nom", "description", "tag_bi", "seuil_min_contacts")
+    valeurs_envoyees = corps.model_dump(exclude_unset=True)
+
+    nb_changements = 0
+    for champ in champs_modifiables:
+        if champ not in valeurs_envoyees:
+            continue  # champ non envoyé -> on n'y touche pas
+
+        ancienne = getattr(campagne, champ)
+        nouvelle = valeurs_envoyees[champ]
+
+        if ancienne == nouvelle:
+            continue  # valeur identique -> rien à changer, pas de trace
+
+        # 1) on applique la nouvelle valeur
+        setattr(campagne, champ, nouvelle)
+
+        # 2) on trace CE champ dans l'historique (option A : une ligne
+        #    par champ modifié).
+        session.add(
+            CampagneHistorique(
+                campagne_id=campagne.id,
+                user_id=None,  # renseigné plus tard, avec l'authentification
+                action="modification",
+                champ=champ,
+                ancienne_valeur=str(ancienne),
+                nouvelle_valeur=str(nouvelle),
+                motif=corps.motif,
+            )
+        )
+        nb_changements += 1
+
+    # Si rien n'a changé, inutile d'écrire quoi que ce soit :
+    # on renvoie simplement la campagne telle quelle.
+    if nb_changements > 0:
+        session.flush()
+        session.refresh(campagne)
+
+    return campagne
 
 
 @routeur.patch(

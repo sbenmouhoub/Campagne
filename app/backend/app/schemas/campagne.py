@@ -145,6 +145,49 @@ class CampagneActivation(BaseModel):
 
 
 # =====================================================================
+#  SCHÉMA D'ENTRÉE — modification des champs SIMPLES d'une campagne.
+#  Corps de la requête PUT /campagnes/{id}.
+#
+#  Tous les champs sont OPTIONNELS : on n'envoie que ce qui change.
+#  Un champ absent = « ne pas toucher ». Un champ présent = « remplace ».
+#
+#  Pydantic vérifie chaque valeur AVANT le code métier :
+#    nom vide            -> refusé (min 1 caractère)
+#    seuil négatif       -> refusé (>= 0)
+#    texte trop long     -> refusé (max_length)
+# =====================================================================
+class CampagneModification(BaseModel):
+    nom: str | None = Field(
+        default=None, min_length=1, max_length=120,
+        description="Nouveau nom affiché de la campagne",
+    )
+    description: str | None = Field(
+        default=None, max_length=2000,
+        description="Description libre (peut être vidée)",
+    )
+    tag_bi: str | None = Field(
+        default=None, min_length=1, max_length=120,
+        description="Tag utilisé pour le suivi statistique",
+    )
+    seuil_min_contacts: int | None = Field(
+        default=None, ge=0,
+        description="En dessous de ce nombre, aucun import n'est fait",
+    )
+    motif: str | None = Field(
+        default=None, max_length=255,
+        description="Raison de la modification, enregistrée dans l'historique",
+    )
+
+    @field_validator("nom", "tag_bi", "motif")
+    @classmethod
+    def nettoyer_texte(cls, valeur: str | None) -> str | None:
+        """Retire les espaces superflus autour des textes."""
+        if valeur is None:
+            return None
+        return valeur.strip() or None
+
+
+# =====================================================================
 #  HISTORIQUE — une ligne de l'historique d'une campagne.
 #  Renvoyée par GET /campagnes/{id}/historique.
 # =====================================================================

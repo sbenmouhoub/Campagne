@@ -257,10 +257,9 @@ function Tableau({ campagnes, onBasculer, idEnCours }) {
           <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
             <th className="px-4 py-3 font-medium">Campagne</th>
             <th className="px-4 py-3 font-medium">Type</th>
-            <th className="px-4 py-3 font-medium">Ciblage</th>
             <th className="px-4 py-3 font-medium">Liste Brevo</th>
             <th className="px-4 py-3 text-center font-medium">État</th>
-            <th className="px-4 py-3"></th>{/* colonne du bouton "Voir" */}
+            <th className="px-4 py-3"></th>{/* colonne des boutons Voir/Modifier */}
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
@@ -292,23 +291,6 @@ function Ligne({ campagne: c, onBasculer, enCours }) {
         <Badge couleur={c.type.couleur}>{c.type.libelle}</Badge>
       </td>
 
-      {/* Ciblage */}
-      <td className="px-4 py-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Badge variante="contour">{c.sens_decalage}</Badge>
-
-          <Badge variante={c.mode_produits === 'EXCLURE' ? 'alerte' : 'doux'}>
-            {c.mode_produits === 'EXCLURE' ? 'exclut' : 'cible'} {c.nb_produits}{' '}
-            produit{c.nb_produits > 1 ? 's' : ''}
-          </Badge>
-
-          {c.langue && <Badge variante="contour">{c.langue.code}</Badge>}
-
-          {c.exiger_passage && <Badge variante="doux">passage requis</Badge>}
-          {c.exiger_seance && <Badge variante="doux">séance requise</Badge>}
-        </div>
-      </td>
-
       {/* Liste Brevo */}
       <td className="px-4 py-3">
         <p className="font-medium tabular-nums text-slate-900">
@@ -336,15 +318,22 @@ function Ligne({ campagne: c, onBasculer, enCours }) {
         </div>
       </td>
 
-      {/* Bouton "Voir" : ouvre la fiche détail /campagnes/:id.
-          Séparé de l'interrupteur, aucun risque de confusion. */}
-      <td className="px-4 py-3 text-right">
-        <Link
-          to={`/campagnes/${c.id}`}
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-600 transition hover:border-marque-300 hover:bg-marque-50 hover:text-marque-700"
-        >
-          Voir →
-        </Link>
+      {/* Boutons "Voir" (fiche lecture) et "Modifier" (page dédiée). */}
+      <td className="px-4 py-3">
+        <div className="flex items-center justify-end gap-2">
+          <Link
+            to={`/campagnes/${c.id}`}
+            className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-600 transition hover:border-marque-300 hover:bg-marque-50 hover:text-marque-700"
+          >
+            Voir
+          </Link>
+          <Link
+            to={`/campagnes/${c.id}/modifier`}
+            className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-600 transition hover:border-marque-300 hover:bg-marque-50 hover:text-marque-700"
+          >
+            Modifier
+          </Link>
+        </div>
       </td>
     </tr>
   )
