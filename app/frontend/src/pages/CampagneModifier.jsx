@@ -2,7 +2,11 @@ import { useState, useEffect } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { obtenirCampagne, modifierCampagne } from '../api/campagnes'
+import {
+  obtenirCampagne,
+  modifierCampagne,
+  obtenirReferentiels,
+} from '../api/campagnes'
 import { Badge } from '../composants/Badge'
 import { Chargement, Erreur } from '../composants/Etats'
 
@@ -30,6 +34,14 @@ export function CampagneModifier() {
     queryFn: () => obtenirCampagne(campagneId),
   })
 
+  // On charge EN PARALLÈLE les options des menus (langues, listes...).
+  // queryKey sans id : ces options sont les mêmes pour toutes les
+  // campagnes, elles seront donc mises en cache et réutilisées.
+  const { data: referentiels } = useQuery({
+    queryKey: ['referentiels'],
+    queryFn: obtenirReferentiels,
+  })
+
   // Dès que la campagne est chargée, on remplit le brouillon avec ses valeurs
   useEffect(() => {
     if (campagne) {
@@ -38,6 +50,9 @@ export function CampagneModifier() {
         description: campagne.description ?? '',
         tag_bi: campagne.tag_bi,
         seuil_min_contacts: campagne.seuil_min_contacts,
+        // langue_id peut être null (« Toutes les langues »)
+        langue_id: campagne.langue ? campagne.langue.id : null,
+        brevo_liste_id: campagne.liste_brevo.id,
       })
     }
   }, [campagne])
@@ -92,6 +107,13 @@ export function CampagneModifier() {
     if (brouillon.tag_bi !== campagne.tag_bi) champs.tag_bi = brouillon.tag_bi
     if (Number(brouillon.seuil_min_contacts) !== campagne.seuil_min_contacts)
       champs.seuil_min_contacts = Number(brouillon.seuil_min_contacts)
+
+    // Langue : comparaison en tenant compte du null (« Toutes »)
+    const langueActuelle = campagne.langue ? campagne.langue.id : null
+    if (brouillon.langue_id !== langueActuelle)
+      champs.langue_id = brouillon.langue_id
+    if (brouillon.brevo_liste_id !== campagne.liste_brevo.id)
+      champs.brevo_liste_id = brouillon.brevo_liste_id
 
     if (Object.keys(champs).length === 0) {
       setMessageSucces('Aucune modification à enregistrer.')
@@ -152,6 +174,50 @@ export function CampagneModifier() {
             placeholder="Facultatif"
             className={champStyle}
           />
+        </ChampFormulaire>
+
+        {/* --- Menu LANGUE ---
+            La valeur du <select> est toujours du TEXTE. On convertit :
+            "" -> null (Toutes),  "1" -> 1 (Français). */}
+        <ChampFormulaire
+          libelle="Langue"
+          aide="« Toutes les langues » = aucun filtre de langue (campagnes génériques)."
+        >
+          <select
+            value={brouillon.langue_id ?? ''}
+            onChange={(e) =>
+              majBrouillon(
+                'langue_id',
+                e.target.value === '' ? null : Number(e.target.value),
+              )
+            }
+            className={champStyle}
+          >
+            <option value="">Toutes les langues</option>
+            {referentiels?.langues.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.libelle_affichage}
+              </option>
+            ))}
+          </select>
+        </ChampFormulaire>
+
+        {/* --- Menu LISTE BREVO --- */}
+        <ChampFormulaire
+          libelle="Liste Brevo"
+          aide="La liste de destination où les contacts seront importés."
+        >
+          <select
+            value={brouillon.brevo_liste_id ?? ''}
+            onChange={(e) => majBrouillon('brevo_liste_id', Number(e.target.value))}
+            className={champStyle}
+          >
+            {referentiels?.listes_brevo.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.list_id_brevo} — {b.nom}
+              </option>
+            ))}
+          </select>
         </ChampFormulaire>
 
         <ChampFormulaire libelle="Tag BI">

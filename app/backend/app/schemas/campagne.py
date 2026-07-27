@@ -173,6 +173,19 @@ class CampagneModification(BaseModel):
         default=None, ge=0,
         description="En dessous de ce nombre, aucun import n'est fait",
     )
+
+    # --- A2-a : les deux menus déroulants simples ---
+    # Ce sont des clés étrangères : la route vérifie qu'elles existent.
+    # langue_id peut valoir null = "Toutes les langues" (campagnes génériques).
+    langue_id: int | None = Field(
+        default=None,
+        description="Langue ciblée (null = toutes les langues)",
+    )
+    brevo_liste_id: int | None = Field(
+        default=None, ge=1,
+        description="Liste Brevo de destination",
+    )
+
     motif: str | None = Field(
         default=None, max_length=255,
         description="Raison de la modification, enregistrée dans l'historique",

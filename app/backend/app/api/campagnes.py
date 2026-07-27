@@ -10,7 +10,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.database import obtenir_session
-from app.models import Campagne, CampagneHistorique, GroupeProduit
+from app.models import (
+    Campagne,
+    CampagneHistorique,
+    GroupeProduit,
+    Langue,
+    ListeBrevo,
+)
 from app.schemas import (
     CampagneActivation,
     CampagneDetail,
@@ -117,11 +123,32 @@ def modifier_campagne(
 ) -> Campagne:
     campagne = _charger_ou_404(session, campagne_id)
 
-    # Les champs qu'on autorise à modifier à cette étape (A1).
+    # Les champs qu'on autorise à modifier (A1 + les 2 menus de A2-a).
     # On ne prend QUE ceux réellement envoyés (exclude_unset) : un champ
     # absent = « ne pas toucher », un champ présent = « remplacer ».
-    champs_modifiables = ("nom", "description", "tag_bi", "seuil_min_contacts")
+    champs_modifiables = (
+        "nom", "description", "tag_bi", "seuil_min_contacts",
+        "langue_id", "brevo_liste_id",
+    )
     valeurs_envoyees = corps.model_dump(exclude_unset=True)
+
+    # Validation des clés étrangères : une valeur qui ne pointe vers rien
+    # est refusée AVANT toute modification, avec un message clair.
+    if valeurs_envoyees.get("langue_id") is not None:
+        existe = session.get(Langue, valeurs_envoyees["langue_id"])
+        if existe is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Langue {valeurs_envoyees['langue_id']} introuvable",
+            )
+
+    if valeurs_envoyees.get("brevo_liste_id") is not None:
+        existe = session.get(ListeBrevo, valeurs_envoyees["brevo_liste_id"])
+        if existe is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Liste Brevo {valeurs_envoyees['brevo_liste_id']} introuvable",
+            )
 
     nb_changements = 0
     for champ in champs_modifiables:
@@ -138,15 +165,16 @@ def modifier_campagne(
         setattr(campagne, champ, nouvelle)
 
         # 2) on trace CE champ dans l'historique (option A : une ligne
-        #    par champ modifié).
+        #    par champ modifié). On enregistre des libellés LISIBLES
+        #    (« langue : Français → Anglais »), pas les identifiants bruts.
         session.add(
             CampagneHistorique(
                 campagne_id=campagne.id,
                 user_id=None,  # renseigné plus tard, avec l'authentification
                 action="modification",
-                champ=champ,
-                ancienne_valeur=str(ancienne),
-                nouvelle_valeur=str(nouvelle),
+                champ=LIBELLES_CHAMPS.get(champ, champ),
+                ancienne_valeur=_valeur_lisible(session, champ, ancienne),
+                nouvelle_valeur=_valeur_lisible(session, champ, nouvelle),
                 motif=corps.motif,
             )
         )
@@ -235,6 +263,38 @@ def historique_campagne(
             .limit(limite)
         ).all()
     )
+
+
+# Libellés lisibles des champs, pour l'historique (au lieu de "langue_id").
+LIBELLES_CHAMPS = {
+    "nom": "nom",
+    "description": "description",
+    "tag_bi": "tag BI",
+    "seuil_min_contacts": "seuil minimum",
+    "langue_id": "langue",
+    "brevo_liste_id": "liste Brevo",
+}
+
+
+def _valeur_lisible(session: Session, champ: str, valeur) -> str:
+    """Traduit une valeur brute en texte lisible pour l'historique.
+
+    Pour les clés étrangères, on remonte le libellé plutôt que l'id :
+      langue_id = 1  ->  "Français"
+      langue_id = None -> "Toutes les langues"
+    """
+    if valeur is None:
+        return "Toutes les langues" if champ == "langue_id" else "—"
+
+    if champ == "langue_id":
+        langue = session.get(Langue, valeur)
+        return langue.libelle_affichage if langue else str(valeur)
+
+    if champ == "brevo_liste_id":
+        liste = session.get(ListeBrevo, valeur)
+        return f"{liste.list_id_brevo} — {liste.nom}" if liste else str(valeur)
+
+    return str(valeur)
 
 
 def _charger_ou_404(session: Session, campagne_id: int) -> Campagne:

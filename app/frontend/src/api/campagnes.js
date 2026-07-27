@@ -66,3 +66,13 @@ export function modifierCampagne(id, champs) {
 export function historiqueCampagne(id, limite = 50) {
   return client.get(`/campagnes/${id}/historique`, { params: { limite } })
 }
+
+/**
+ * Récupère les options des menus déroulants du formulaire :
+ * types de campagne, langues, listes Brevo.
+ *
+ * Renvoie : { types: [...], langues: [...], listes_brevo: [...] }
+ */
+export function obtenirReferentiels() {
+  return client.get('/referentiels')
+}
