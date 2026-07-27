@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 
 import { MiseEnPage } from './composants/MiseEnPage'
 import { PageCampagnes } from './pages/Campagnes'
+import { CampagneDetail } from './pages/CampagneDetail'
 
 /**
  * Routage de l'application.
@@ -19,6 +20,9 @@ export default function App() {
       <Routes>
         <Route element={<MiseEnPage />}>
           <Route path="/campagnes" element={<PageCampagnes />} />
+          {/* :id est un paramètre — il change selon la campagne (3, 7...).
+              Une seule route sert donc toutes les fiches détail. */}
+          <Route path="/campagnes/:id" element={<CampagneDetail />} />
         </Route>
         <Route path="*" element={<Navigate to="/campagnes" replace />} />
       </Routes>

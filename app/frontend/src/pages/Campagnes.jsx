@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { activerCampagne, listerCampagnes } from '../api/campagnes'
@@ -259,6 +260,7 @@ function Tableau({ campagnes, onBasculer, idEnCours }) {
             <th className="px-4 py-3 font-medium">Ciblage</th>
             <th className="px-4 py-3 font-medium">Liste Brevo</th>
             <th className="px-4 py-3 text-center font-medium">État</th>
+            <th className="px-4 py-3"></th>{/* colonne du bouton "Voir" */}
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
@@ -332,6 +334,17 @@ function Ligne({ campagne: c, onBasculer, enCours }) {
             {c.actif ? 'ON' : 'OFF'}
           </span>
         </div>
+      </td>
+
+      {/* Bouton "Voir" : ouvre la fiche détail /campagnes/:id.
+          Séparé de l'interrupteur, aucun risque de confusion. */}
+      <td className="px-4 py-3 text-right">
+        <Link
+          to={`/campagnes/${c.id}`}
+          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-600 transition hover:border-marque-300 hover:bg-marque-50 hover:text-marque-700"
+        >
+          Voir →
+        </Link>
       </td>
     </tr>
   )
