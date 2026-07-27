@@ -206,6 +206,21 @@ class CampagneModification(BaseModel):
         description="Le produit doit avoir un horaire de séance",
     )
 
+    # --- A3 : le ciblage produits ---
+    mode_produits: str | None = Field(
+        default=None,
+        pattern="^(INCLURE|EXCLURE|AUCUN)$",
+        description="INCLURE (seulement ces produits) / EXCLURE (tout sauf) / AUCUN",
+    )
+    groupe_produit_id: int | None = Field(
+        default=None,
+        description="Groupe de produits (null = aucun groupe)",
+    )
+    produits_ids: list[int] | None = Field(
+        default=None,
+        description="Produits ciblés individuellement (remplace la liste actuelle)",
+    )
+
     motif: str | None = Field(
         default=None, max_length=255,
         description="Raison de la modification, enregistrée dans l'historique",

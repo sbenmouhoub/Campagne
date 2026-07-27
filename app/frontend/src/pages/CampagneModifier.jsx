@@ -58,6 +58,11 @@ export function CampagneModifier() {
         decalage_jours: campagne.decalage_jours,
         exiger_passage: campagne.exiger_passage,
         exiger_seance: campagne.exiger_seance,
+        // A3 : ciblage produits
+        mode_produits: campagne.mode_produits,
+        groupe_produit_id: campagne.groupe_produit ? campagne.groupe_produit.id : null,
+        // produits individuels : on garde la liste de leurs ids
+        produits_ids: campagne.produits.map((p) => p.id),
       })
     }
   }, [campagne])
@@ -98,6 +103,17 @@ export function CampagneModifier() {
 
   function majBrouillon(champ, valeur) {
     setBrouillon((b) => ({ ...b, [champ]: valeur }))
+  }
+
+  /** Coche ou décoche un produit dans la liste des produits ciblés. */
+  function basculerProduit(produitId, coche) {
+    setBrouillon((b) => {
+      const actuels = b.produits_ids
+      const nouveaux = coche
+        ? [...actuels, produitId] // on ajoute
+        : actuels.filter((id) => id !== produitId) // on retire
+      return { ...b, produits_ids: nouveaux }
+    })
   }
 
   /**
@@ -148,6 +164,18 @@ export function CampagneModifier() {
       champs.exiger_passage = brouillon.exiger_passage
     if (brouillon.exiger_seance !== campagne.exiger_seance)
       champs.exiger_seance = brouillon.exiger_seance
+
+    // A3 : ciblage produits
+    if (brouillon.mode_produits !== campagne.mode_produits)
+      champs.mode_produits = brouillon.mode_produits
+    const groupeActuel = campagne.groupe_produit ? campagne.groupe_produit.id : null
+    if (brouillon.groupe_produit_id !== groupeActuel)
+      champs.groupe_produit_id = brouillon.groupe_produit_id
+
+    // Produits : on compare les deux listes (indépendamment de l'ordre)
+    const produitsActuels = campagne.produits.map((p) => p.id)
+    if (!memesIds(brouillon.produits_ids, produitsActuels))
+      champs.produits_ids = brouillon.produits_ids
 
     if (Object.keys(champs).length === 0) {
       setMessageSucces('Aucune modification à enregistrer.')
@@ -238,6 +266,73 @@ export function CampagneModifier() {
             onChange={(v) => majBrouillon('exiger_seance', v)}
           />
         </div>
+
+        {/* --- Ciblage produits --- */}
+        <ChampFormulaire
+          libelle="Mode produits"
+          aide="INCLURE = seulement ces produits · EXCLURE = tout sauf · AUCUN = pas de filtre produit."
+        >
+          <select
+            value={brouillon.mode_produits}
+            onChange={(e) => majBrouillon('mode_produits', e.target.value)}
+            className={champStyle}
+          >
+            <option value="INCLURE">INCLURE (seulement ces produits)</option>
+            <option value="EXCLURE">EXCLURE (tout sauf ces produits)</option>
+            <option value="AUCUN">AUCUN (pas de filtre produit)</option>
+          </select>
+        </ChampFormulaire>
+
+        {/* En mode AUCUN, groupe et produits ne servent à rien : on les grise. */}
+        {brouillon.mode_produits === 'AUCUN' ? (
+          <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-400">
+            Aucun filtre produit : le groupe et les produits sont ignorés.
+          </p>
+        ) : (
+          <>
+            <ChampFormulaire libelle="Groupe de produits">
+              <select
+                value={brouillon.groupe_produit_id ?? ''}
+                onChange={(e) =>
+                  majBrouillon(
+                    'groupe_produit_id',
+                    e.target.value === '' ? null : Number(e.target.value),
+                  )
+                }
+                className={champStyle}
+              >
+                <option value="">Aucun groupe</option>
+                {referentiels?.groupes.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.nom}
+                  </option>
+                ))}
+              </select>
+            </ChampFormulaire>
+
+            <ChampFormulaire
+              libelle="Produits ciblés individuellement"
+              aide="En plus (ou à la place) du groupe."
+            >
+              <div className="grid gap-1 rounded-lg border border-slate-200 p-3 sm:grid-cols-2">
+                {referentiels?.produits.map((p) => (
+                  <label
+                    key={p.id}
+                    className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-sm text-slate-700 hover:bg-slate-50"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={brouillon.produits_ids.includes(p.id)}
+                      onChange={(e) => basculerProduit(p.id, e.target.checked)}
+                      className="h-4 w-4 rounded border-slate-300 text-marque-600 focus:ring-marque-500"
+                    />
+                    {p.libelle}
+                  </label>
+                ))}
+              </div>
+            </ChampFormulaire>
+          </>
+        )}
 
         <ChampFormulaire libelle="Nom">
           <input
@@ -351,6 +446,13 @@ export function CampagneModifier() {
 const champStyle =
   'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800 ' +
   'focus:border-marque-500 focus:outline-none focus:ring-2 focus:ring-marque-100'
+
+/** Deux listes d'ids contiennent-elles les mêmes éléments (ordre ignoré) ? */
+function memesIds(a, b) {
+  if (a.length !== b.length) return false
+  const ensembleB = new Set(b)
+  return a.every((id) => ensembleB.has(id))
+}
 
 /** Un champ de formulaire : libellé au-dessus, aide en dessous. */
 function ChampFormulaire({ libelle, aide, children }) {

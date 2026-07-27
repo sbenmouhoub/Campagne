@@ -40,9 +40,22 @@ class ListeBrevoOption(SchemaBase):
     nom: str
 
 
+class GroupeOption(SchemaBase):
+    id: int
+    nom: str
+
+
+class ProduitOption(SchemaBase):
+    id: int
+    libelle: str
+    gts_produit_id: int
+
+
 class Referentiels(SchemaBase):
     """Tout ce dont le formulaire a besoin, en une seule réponse."""
 
     types: list[TypeOption]
     langues: list[LangueOption]
     listes_brevo: list[ListeBrevoOption]
+    groupes: list[GroupeOption]
+    produits: list[ProduitOption]

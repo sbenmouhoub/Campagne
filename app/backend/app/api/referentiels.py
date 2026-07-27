@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import obtenir_session
-from app.models import Langue, ListeBrevo, TypeCampagne
+from app.models import GroupeProduit, Langue, ListeBrevo, Produit, TypeCampagne
 from app.schemas.referentiel import Referentiels
 
 routeur = APIRouter(prefix="/referentiels", tags=["Référentiels"])
@@ -46,4 +46,20 @@ def obtenir_referentiels(
         .order_by(ListeBrevo.list_id_brevo)
     ).all()
 
-    return Referentiels(types=types, langues=langues, listes_brevo=listes)
+    groupes = session.scalars(
+        select(GroupeProduit)
+        .where(GroupeProduit.actif.is_(True))
+        .order_by(GroupeProduit.nom)
+    ).all()
+
+    produits = session.scalars(
+        select(Produit).where(Produit.actif.is_(True)).order_by(Produit.id)
+    ).all()
+
+    return Referentiels(
+        types=types,
+        langues=langues,
+        listes_brevo=listes,
+        groupes=groupes,
+        produits=produits,
+    )

@@ -16,6 +16,7 @@ from app.models import (
     GroupeProduit,
     Langue,
     ListeBrevo,
+    Produit,
     TypeCampagne,
 )
 from app.schemas import (
@@ -131,6 +132,7 @@ def modifier_campagne(
         "nom", "description", "tag_bi", "seuil_min_contacts",
         "langue_id", "brevo_liste_id",
         "type_campagne_id", "decalage_jours", "exiger_passage", "exiger_seance",
+        "mode_produits", "groupe_produit_id",
     )
     valeurs_envoyees = corps.model_dump(exclude_unset=True)
 
@@ -159,6 +161,27 @@ def modifier_campagne(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=f"Type {valeurs_envoyees['type_campagne_id']} introuvable",
             )
+
+    if valeurs_envoyees.get("groupe_produit_id") is not None:
+        existe = session.get(GroupeProduit, valeurs_envoyees["groupe_produit_id"])
+        if existe is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Groupe {valeurs_envoyees['groupe_produit_id']} introuvable",
+            )
+
+    # produits_ids : chaque produit de la liste doit exister
+    produits_demandes = None
+    if "produits_ids" in valeurs_envoyees and valeurs_envoyees["produits_ids"] is not None:
+        produits_demandes = []
+        for pid in valeurs_envoyees["produits_ids"]:
+            produit = session.get(Produit, pid)
+            if produit is None:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"Produit {pid} introuvable",
+                )
+            produits_demandes.append(produit)
 
     nb_changements = 0
     for champ in champs_modifiables:
@@ -189,6 +212,42 @@ def modifier_campagne(
             )
         )
         nb_changements += 1
+
+    # --- Produits ciblés individuellement ---
+    # C'est une RELATION (plusieurs produits), pas une simple colonne :
+    # on la traite à part. Historique détaillé (option B) : une ligne
+    # par produit ajouté ou retiré.
+    if produits_demandes is not None:
+        anciens = {p.id: p for p in campagne.produits}
+        nouveaux = {p.id: p for p in produits_demandes}
+
+        ajoutes = [p for pid, p in nouveaux.items() if pid not in anciens]
+        retires = [p for pid, p in anciens.items() if pid not in nouveaux]
+
+        for p in ajoutes:
+            session.add(
+                CampagneHistorique(
+                    campagne_id=campagne.id, user_id=None,
+                    action="modification", champ="produit ajouté",
+                    ancienne_valeur=None, nouvelle_valeur=p.libelle,
+                    motif=corps.motif,
+                )
+            )
+            nb_changements += 1
+        for p in retires:
+            session.add(
+                CampagneHistorique(
+                    campagne_id=campagne.id, user_id=None,
+                    action="modification", champ="produit retiré",
+                    ancienne_valeur=p.libelle, nouvelle_valeur=None,
+                    motif=corps.motif,
+                )
+            )
+            nb_changements += 1
+
+        # On remplace la liste seulement s'il y a un vrai changement
+        if ajoutes or retires:
+            campagne.produits = produits_demandes
 
     # Si rien n'a changé, inutile d'écrire quoi que ce soit :
     # on renvoie simplement la campagne telle quelle.
@@ -287,6 +346,8 @@ LIBELLES_CHAMPS = {
     "decalage_jours": "décalage (jours)",
     "exiger_passage": "passage requis",
     "exiger_seance": "séance requise",
+    "mode_produits": "mode produits",
+    "groupe_produit_id": "groupe de produits",
 }
 
 
@@ -311,6 +372,10 @@ def _valeur_lisible(session: Session, champ: str, valeur) -> str:
     if champ == "type_campagne_id":
         type_c = session.get(TypeCampagne, valeur)
         return type_c.libelle if type_c else str(valeur)
+
+    if champ == "groupe_produit_id":
+        groupe = session.get(GroupeProduit, valeur)
+        return groupe.nom if groupe else str(valeur)
 
     # Booléens : Oui / Non plutôt que True / False
     if isinstance(valeur, bool):
