@@ -221,6 +221,13 @@ class CampagneModification(BaseModel):
         description="Produits ciblés individuellement (remplace la liste actuelle)",
     )
 
+    # --- Mode expert : requête SQL personnalisée ---
+    # Chaîne vide "" = revenir à la requête générée automatiquement.
+    sql_personnalise: str | None = Field(
+        default=None,
+        description="Requête SQL écrite à la main (vide = requête générée)",
+    )
+
     motif: str | None = Field(
         default=None, max_length=255,
         description="Raison de la modification, enregistrée dans l'historique",
@@ -239,6 +246,19 @@ class CampagneModification(BaseModel):
 #  HISTORIQUE — une ligne de l'historique d'une campagne.
 #  Renvoyée par GET /campagnes/{id}/historique.
 # =====================================================================
+# =====================================================================
+#  APERÇU SQL — les 2 requêtes générées pour une campagne.
+#  Purement informatif : rien n'est exécuté.
+# =====================================================================
+class ApercuSQL(BaseModel):
+    requete_temp: str = Field(description="Requête générée qui crée #TempResult")
+    requete_final: str = Field(description="Requête générée finale + contacts de test")
+    sql_personnalise: str | None = Field(
+        default=None,
+        description="Requête écrite à la main (null = on utilise la générée)",
+    )
+
+
 class HistoriqueEntree(SchemaBase):
     id: int
     action: str

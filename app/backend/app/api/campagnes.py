@@ -6,7 +6,7 @@ La création, la modification et l'exécution viendront ensuite.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.database import obtenir_session
@@ -19,7 +19,9 @@ from app.models import (
     Produit,
     TypeCampagne,
 )
+from app.moteur.sql_builder import construire_requetes
 from app.schemas import (
+    ApercuSQL,
     CampagneActivation,
     CampagneDetail,
     CampagneListe,
@@ -133,8 +135,15 @@ def modifier_campagne(
         "langue_id", "brevo_liste_id",
         "type_campagne_id", "decalage_jours", "exiger_passage", "exiger_seance",
         "mode_produits", "groupe_produit_id",
+        "sql_personnalise",
     )
     valeurs_envoyees = corps.model_dump(exclude_unset=True)
+
+    # Mode expert : une requête vide signifie « revenir au généré »,
+    # on stocke donc NULL plutôt qu'une chaîne vide.
+    if valeurs_envoyees.get("sql_personnalise") is not None:
+        if valeurs_envoyees["sql_personnalise"].strip() == "":
+            valeurs_envoyees["sql_personnalise"] = None
 
     # Validation des clés étrangères : une valeur qui ne pointe vers rien
     # est refusée AVANT toute modification, avec un message clair.
@@ -348,6 +357,7 @@ LIBELLES_CHAMPS = {
     "exiger_seance": "séance requise",
     "mode_produits": "mode produits",
     "groupe_produit_id": "groupe de produits",
+    "sql_personnalise": "requête SQL",
 }
 
 
@@ -358,6 +368,11 @@ def _valeur_lisible(session: Session, champ: str, valeur) -> str:
       langue_id = 1  ->  "Français"
       langue_id = None -> "Toutes les langues"
     """
+    # La requête SQL peut être un gros texte : on ne garde qu'une trace
+    # courte dans l'historique, pas le SQL complet.
+    if champ == "sql_personnalise":
+        return "Requête personnalisée" if valeur else "Requête générée"
+
     if valeur is None:
         return "Toutes les langues" if champ == "langue_id" else "—"
 
@@ -382,6 +397,44 @@ def _valeur_lisible(session: Session, champ: str, valeur) -> str:
         return "Oui" if valeur else "Non"
 
     return str(valeur)
+
+
+@routeur.get(
+    "/{campagne_id}/apercu-sql",
+    response_model=ApercuSQL,
+    summary="Aperçu des requêtes SQL générées",
+    description=(
+        "Génère et renvoie les 2 requêtes SQL de la campagne, SANS les "
+        "exécuter. Purement informatif : aucun accès à GTS ni Brevo."
+    ),
+    responses={404: {"description": "Campagne introuvable"}},
+)
+def apercu_sql(
+    campagne_id: int,
+    session: Session = Depends(obtenir_session),
+) -> ApercuSQL:
+    campagne = _charger_ou_404(session, campagne_id)
+
+    # Les contacts de test rattachés à cette campagne (s'ils sont actifs).
+    contacts = session.execute(
+        text(
+            "SELECT ct.nom, ct.prenom, ct.email, ct.telephone "
+            "FROM campagne_contacts_test cct "
+            "JOIN contacts_test ct ON ct.id = cct.contact_test_id "
+            "WHERE cct.campagne_id = :cid AND ct.actif = 1"
+        ),
+        {"cid": campagne_id},
+    )
+    contacts_test = [dict(row._mapping) for row in contacts]
+
+    # On appelle le constructeur de requêtes (le sql_builder).
+    requete_temp, requete_final = construire_requetes(campagne, contacts_test)
+
+    return ApercuSQL(
+        requete_temp=requete_temp,
+        requete_final=requete_final,
+        sql_personnalise=campagne.sql_personnalise,
+    )
 
 
 def _charger_ou_404(session: Session, campagne_id: int) -> Campagne:

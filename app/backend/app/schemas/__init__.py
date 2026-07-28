@@ -1,6 +1,7 @@
 """Schémas Pydantic — ce que l'API accepte et renvoie."""
 
 from app.schemas.campagne import (
+    ApercuSQL,
     CampagneActivation,
     CampagneDetail,
     CampagneListe,
@@ -24,4 +25,5 @@ __all__ = [
     "CampagneActivation",
     "CampagneModification",
     "HistoriqueEntree",
+    "ApercuSQL",
 ]

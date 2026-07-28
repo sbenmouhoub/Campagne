@@ -68,6 +68,14 @@ export function historiqueCampagne(id, limite = 50) {
 }
 
 /**
+ * Aperçu des 2 requêtes SQL générées pour une campagne (sans exécution).
+ * Renvoie : { requete_temp, requete_final }
+ */
+export function apercuSqlCampagne(id) {
+  return client.get(`/campagnes/${id}/apercu-sql`)
+}
+
+/**
  * Récupère les options des menus déroulants du formulaire :
  * types de campagne, langues, listes Brevo.
  *
