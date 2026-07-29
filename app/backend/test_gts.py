@@ -1,4 +1,4 @@
-"""
+r"""
 test_gts.py — teste UNIQUEMENT la connexion à la base GTS.
 
 Ce script ne fait QUE frapper à la porte de GTS pour voir si elle

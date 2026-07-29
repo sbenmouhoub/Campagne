@@ -7,6 +7,7 @@ import {
   historiqueCampagne,
   apercuSqlCampagne,
   modifierCampagne,
+  testerCampagne,
 } from '../api/campagnes'
 import { Badge } from '../composants/Badge'
 import { Interrupteur } from '../composants/Interrupteur'
@@ -46,6 +47,22 @@ export function CampagneDetail() {
     queryFn: () => apercuSqlCampagne(campagneId),
     enabled: apercuOuvert,
   })
+
+  // Fenêtre de test : ouverte ou non
+  const [testOuvert, setTestOuvert] = useState(false)
+
+  // Le test exécute VRAIMENT la requête sur GTS (action à la demande,
+  // donc une mutation et pas une query qui se lance toute seule).
+  // Le paramètre "tout" : false = aperçu 20, true = tous les contacts.
+  const test = useMutation({
+    mutationFn: (tout = false) => testerCampagne(campagneId, tout),
+  })
+
+  // Ouvre la fenêtre ET lance le test (aperçu par défaut).
+  function lancerTest() {
+    setTestOuvert(true)
+    test.mutate(false)
+  }
 
   const clientRequetes = useQueryClient()
 
@@ -118,6 +135,15 @@ export function CampagneDetail() {
             className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 transition hover:border-marque-300 hover:bg-marque-50 hover:text-marque-700"
           >
             Voir la requête SQL
+          </button>
+
+          {/* Bouton test réel : exécute la requête sur GTS (sans envoi Brevo) */}
+          <button
+            type="button"
+            onClick={lancerTest}
+            className="rounded-lg bg-marque-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-marque-700"
+          >
+            Tester la requête
           </button>
 
           {/* État ON/OFF (lecture seule). La modification se fait depuis
@@ -225,6 +251,19 @@ export function CampagneDetail() {
         )}
       </Section>
 
+      {/* Fenêtre de résultats du test */}
+      {testOuvert && (
+        <ResultatTest
+          code={campagne.code}
+          enCours={test.isPending}
+          erreur={test.error}
+          resultat={test.data}
+          onRelancer={() => test.mutate(false)}
+          onVoirTout={() => test.mutate(true)}
+          onFermer={() => setTestOuvert(false)}
+        />
+      )}
+
       {/* Fenêtre d'aperçu / édition des requêtes SQL */}
       {apercuOuvert && (
         <ApercuSQL
@@ -236,6 +275,127 @@ export function CampagneDetail() {
           enCoursEnreg={enregistrementSql.isPending}
         />
       )}
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/*  Fenêtre de résultats du test (exécution réelle sur GTS)           */
+/* ------------------------------------------------------------------ */
+
+function ResultatTest({ code, enCours, erreur, resultat, onRelancer, onVoirTout, onFermer }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+      <div className="flex max-h-[85vh] w-full max-w-4xl flex-col rounded-xl bg-white shadow-xl">
+        {/* En-tête */}
+        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+          <div className="flex items-center gap-3">
+            <h3 className="text-lg font-semibold text-slate-900">
+              Test de la requête — {code}
+            </h3>
+            {resultat && (
+              <Badge variante="succes">{resultat.nb_contacts} contact(s)</Badge>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onFermer}
+            className="rounded px-2 py-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+          >
+            ✕
+          </button>
+        </div>
+
+        {/* Contenu : 3 cas — chargement, erreur, résultat */}
+        <div className="overflow-auto px-6 py-4">
+          {enCours ? (
+            <p className="py-8 text-center text-sm text-slate-400">
+              Extraction en cours sur GTS…
+            </p>
+          ) : erreur ? (
+            // Erreur lisible (ex : 503 « accès GTS non configurés »)
+            <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+              {erreur.message}
+            </div>
+          ) : resultat ? (
+            resultat.nb_contacts === 0 ? (
+              <p className="py-8 text-center text-sm text-slate-400">
+                Aucun contact ne correspond à cette campagne.
+              </p>
+            ) : (
+              <>
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200">
+                      {resultat.colonnes.map((c) => (
+                        <th
+                          key={c}
+                          className="whitespace-nowrap px-3 py-2 font-semibold text-slate-600"
+                        >
+                          {c}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {resultat.lignes.map((ligne, i) => (
+                      <tr key={i} className="border-b border-slate-100">
+                        {ligne.map((valeur, j) => (
+                          <td
+                            key={j}
+                            className="whitespace-nowrap px-3 py-1.5 text-slate-700"
+                          >
+                            {valeur}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {resultat.tronque && (
+                  <div className="mt-3 flex items-center gap-3">
+                    <p className="text-xs text-slate-400">
+                      Aperçu des 20 premiers contacts sur {resultat.nb_contacts}.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={onVoirTout}
+                      disabled={enCours}
+                      className="text-xs font-medium text-marque-600 transition hover:text-marque-700 hover:underline disabled:opacity-50"
+                    >
+                      Afficher les {resultat.nb_contacts} contacts
+                    </button>
+                  </div>
+                )}
+              </>
+            )
+          ) : null}
+        </div>
+
+        {/* Pied */}
+        <div className="flex items-center justify-between border-t border-slate-200 px-6 py-3">
+          <p className="text-xs text-slate-400">
+            Exécution réelle sur GTS — aucun envoi vers Brevo.
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={onRelancer}
+              disabled={enCours}
+              className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 transition hover:border-marque-300 hover:bg-marque-50 hover:text-marque-700 disabled:opacity-50"
+            >
+              Relancer
+            </button>
+            <button
+              type="button"
+              onClick={onFermer}
+              className="rounded-lg bg-slate-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-700"
+            >
+              Fermer
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   )
 }

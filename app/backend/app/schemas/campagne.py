@@ -259,6 +259,21 @@ class ApercuSQL(BaseModel):
     )
 
 
+# =====================================================================
+#  RÉSULTAT DU TEST — ce que la requête remonte de GTS.
+#  Exécution SANS envoi vers Brevo.
+# =====================================================================
+class ResultatTest(BaseModel):
+    nb_contacts: int = Field(description="Nombre de contacts extraits")
+    colonnes: list[str] = Field(description="Noms des colonnes du résultat")
+    lignes: list[list[str]] = Field(
+        description="Aperçu des contacts (20 lignes maximum)"
+    )
+    tronque: bool = Field(
+        description="TRUE s'il y a plus de contacts que ceux affichés"
+    )
+
+
 class HistoriqueEntree(SchemaBase):
     id: int
     action: str

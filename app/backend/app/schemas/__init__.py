@@ -11,6 +11,7 @@ from app.schemas.campagne import (
     LangueResume,
     ListeBrevoResume,
     ProduitResume,
+    ResultatTest,
     TypeCampagneResume,
 )
 
@@ -26,4 +27,5 @@ __all__ = [
     "CampagneModification",
     "HistoriqueEntree",
     "ApercuSQL",
+    "ResultatTest",
 ]

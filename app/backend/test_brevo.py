@@ -1,4 +1,4 @@
-"""
+r"""
 test_brevo.py — test LOCAL de l'import Brevo, SANS GTS.
 
 But : vérifier que le formatage des contacts + l'import dans Brevo

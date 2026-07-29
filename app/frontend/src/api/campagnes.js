@@ -76,6 +76,19 @@ export function apercuSqlCampagne(id) {
 }
 
 /**
+ * Teste une campagne : exécute VRAIMENT la requête sur GTS et renvoie
+ * les contacts extraits. AUCUN envoi vers Brevo (test de la requête seule).
+ *
+ * tout = false : aperçu de 20 contacts ; true : la totalité.
+ *
+ * Renvoie : { nb_contacts, colonnes, lignes, tronque }
+ * Besoin d'un accès GTS (VPN + .env rempli), sinon le backend renvoie 503.
+ */
+export function testerCampagne(id, tout = false) {
+  return client.post(`/campagnes/${id}/tester`, null, { params: { tout } })
+}
+
+/**
  * Récupère les options des menus déroulants du formulaire :
  * types de campagne, langues, listes Brevo.
  *

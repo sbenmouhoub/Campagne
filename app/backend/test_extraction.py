@@ -1,4 +1,4 @@
-"""
+r"""
 test_extraction.py — teste l'EXTRACTION d'une campagne sur GTS.
 
 Ce script :

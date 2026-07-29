@@ -19,6 +19,7 @@ from app.models import (
     Produit,
     TypeCampagne,
 )
+from app.moteur.connexions import ConnexionGtsError, connexion_gts
 from app.moteur.sql_builder import construire_requetes
 from app.schemas import (
     ApercuSQL,
@@ -27,6 +28,7 @@ from app.schemas import (
     CampagneListe,
     CampagneModification,
     HistoriqueEntree,
+    ResultatTest,
 )
 
 routeur = APIRouter(prefix="/campagnes", tags=["Campagnes"])
@@ -434,6 +436,93 @@ def apercu_sql(
         requete_temp=requete_temp,
         requete_final=requete_final,
         sql_personnalise=campagne.sql_personnalise,
+    )
+
+
+@routeur.post(
+    "/{campagne_id}/tester",
+    response_model=ResultatTest,
+    summary="Tester une campagne (exécute la requête sur GTS)",
+    description=(
+        "Exécute la requête de la campagne sur GTS et renvoie les contacts "
+        "extraits (aperçu). AUCUN envoi vers Brevo : c'est juste pour voir "
+        "qui la requête remonte. Nécessite l'accès au réseau interne / VPN."
+    ),
+    responses={
+        404: {"description": "Campagne introuvable"},
+        503: {"description": "GTS injoignable ou non configuré"},
+    },
+)
+def tester_campagne(
+    campagne_id: int,
+    tout: bool = Query(
+        default=False,
+        description="False = aperçu de 20 contacts ; True = tous les contacts",
+    ),
+    session: Session = Depends(obtenir_session),
+) -> ResultatTest:
+    campagne = _charger_ou_404(session, campagne_id)
+
+    # 1. Les contacts de test de la campagne (toi + Othmane)
+    contacts = session.execute(
+        text(
+            "SELECT ct.nom, ct.prenom, ct.email, ct.telephone "
+            "FROM campagne_contacts_test cct "
+            "JOIN contacts_test ct ON ct.id = cct.contact_test_id "
+            "WHERE cct.campagne_id = :cid AND ct.actif = 1"
+        ),
+        {"cid": campagne_id},
+    )
+    contacts_test = [dict(row._mapping) for row in contacts]
+
+    # 2. On construit les 2 requêtes (sql_builder)
+    requete_temp, requete_final = construire_requetes(campagne, contacts_test)
+
+    # 3. On se connecte à GTS et on exécute (lecture seule, aucun envoi)
+    try:
+        conn = connexion_gts()
+    except ConnexionGtsError as err:
+        # 503 = service indisponible (GTS injoignable / non configuré)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(err),
+        ) from err
+
+    try:
+        cur = conn.cursor()
+        cur.execute(requete_temp)   # crée #TempResult (aucune ligne renvoyée)
+        cur.execute(requete_final)  # renvoie les contacts
+
+        # Si #TempResult est vide, il peut n'y avoir aucun résultat.
+        try:
+            toutes_lignes = cur.fetchall()
+            colonnes = [c[0] for c in cur.description]
+        except Exception:
+            toutes_lignes = []
+            colonnes = []
+    except Exception as err:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Erreur pendant l'exécution de la requête : {str(err)[:200]}",
+        ) from err
+    finally:
+        conn.close()
+
+    # 4. On prépare les lignes, tout converti en texte.
+    #    Par défaut : aperçu de 20 lignes. Si tout=True : la totalité.
+    LIMITE = 20
+    lignes_a_montrer = toutes_lignes if tout else toutes_lignes[:LIMITE]
+    apercu = [
+        [("" if v is None else str(v)) for v in ligne]
+        for ligne in lignes_a_montrer
+    ]
+
+    return ResultatTest(
+        nb_contacts=len(toutes_lignes),
+        colonnes=colonnes,
+        lignes=apercu,
+        # tronque = True seulement si on a coupé (donc jamais quand tout=True)
+        tronque=not tout and len(toutes_lignes) > LIMITE,
     )
 
 
