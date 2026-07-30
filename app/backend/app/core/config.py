@@ -57,6 +57,9 @@ class Parametres(BaseSettings):
     gts_sql_pwd: str = ""
     gts_sql_driver: str = "ODBC Driver 18 for SQL Server"
 
+    # Clé API Brevo (option simple : une seule clé, lue depuis le .env).
+    brevo_api_key: str = ""
+
     bi_sql_server: str = ""
     bi_sql_database: str = ""
     bi_sql_uid: str = ""
