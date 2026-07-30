@@ -14,9 +14,9 @@ REDÉMARRER le backend pour qu'il prenne les nouveaux accès.
 La partie Brevo sera ajoutée ici quand on soudera l'envoi.
 """
 
-import pyodbc
+import pyodbc  # librairie pour parler à SQL Server (GTS)
 
-from app.core.config import parametres
+from app.core.config import parametres  # accès lus depuis le .env (jamais en dur)
 
 
 class ConnexionGtsError(RuntimeError):
@@ -30,16 +30,16 @@ def _chaine_gts() -> str:
     sans le valider (sinon le Driver 18 refuserait la connexion).
     """
     return (
-        f"DRIVER={{{parametres.gts_sql_driver}}};"
-        f"SERVER={parametres.gts_sql_server};"
-        f"DATABASE={parametres.gts_sql_database};"
-        f"UID={parametres.gts_sql_uid};"
-        f"PWD={parametres.gts_sql_pwd};"
-        f"Encrypt=yes;TrustServerCertificate=yes;"
+        f"DRIVER={{{parametres.gts_sql_driver}}};"   # le traducteur ODBC (Driver 18)
+        f"SERVER={parametres.gts_sql_server};"       # adresse du serveur GTS
+        f"DATABASE={parametres.gts_sql_database};"   # la base a ouvrir
+        f"UID={parametres.gts_sql_uid};"             # identifiant
+        f"PWD={parametres.gts_sql_pwd};"             # mot de passe
+        f"Encrypt=yes;TrustServerCertificate=yes;"   # chiffre + accepte le certif interne
     )
 
 
-def connexion_gts(timeout: int = 15):
+def connexion_gts(timeout: int = 15):  # 15s max, sinon on abandonne
     """Ouvre et renvoie une connexion à GTS.
 
     Lève ConnexionGtsError avec un message lisible si ça échoue
@@ -57,7 +57,7 @@ def connexion_gts(timeout: int = 15):
         )
         if not val
     ]
-    if manquants:
+    if manquants:  # au moins un acces vide -> on s'arrete tout de suite
         raise ConnexionGtsError(
             "Accès GTS non configurés dans le .env : "
             + ", ".join(manquants)
@@ -65,7 +65,7 @@ def connexion_gts(timeout: int = 15):
         )
 
     try:
-        return pyodbc.connect(_chaine_gts(), timeout=timeout)
+        return pyodbc.connect(_chaine_gts(), timeout=timeout)  # la vraie connexion
     except pyodbc.Error as err:
         # On transforme l'erreur technique en message clair.
         message = str(err)
