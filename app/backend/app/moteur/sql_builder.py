@@ -1,6 +1,10 @@
 """
 sql_builder.py — le constructeur de requêtes SQL adaptatif.
 
+Idée : une requête = un formulaire à trous.
+  - parties fixes    -> les constantes ci-dessous
+  - trous variables  -> les 7 petites fonctions
+  - l'assemblage     -> construire_requetes() (les 2 requêtes finales)
 """
 
 # ---------------------------------------------------------------------
@@ -124,8 +128,10 @@ def construire_requetes(campagne, contacts_test=None):
         _filtre_seance(campagne),
         _bloc_passage(campagne),
     ]
+    # if c : on garde seulement les conditions non vides (on jette les "")
     conditions_sql = "\n".join(c for c in conditions if c)
 
+    # 1re requete : extrait les vrais contacts dans la table temporaire #TempResult
     requete_temp = f"""DROP TABLE IF EXISTS #TempResult;
 
 SELECT DISTINCT
@@ -137,6 +143,7 @@ WHERE CO.fk_contactorganisme = {ORGANISME_B2C}
 {conditions_sql}
 """
 
+    # 2e requete : lit #TempResult + colle les contacts de test a la fin
     requete_final = (
         "IF EXISTS (SELECT 1 FROM #TempResult)\n"
         "BEGIN\n"
