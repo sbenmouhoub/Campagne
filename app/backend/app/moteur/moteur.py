@@ -242,6 +242,7 @@ def executer_campagne(
 
         # 5. Finaliser le carnet de bord
         _finaliser(session, execution, statut, debut, bilan)
+        bilan["statut"] = statut          # succes / ignore / erreur
         bilan["execution_id"] = execution.id
         return bilan
 
@@ -260,3 +261,56 @@ def executer_campagne(
         raise
     finally:
         session.close()
+
+
+# =====================================================================
+#  LE SCRIPT GÉNÉRIQUE — exécute TOUTES les campagnes actives.
+# =====================================================================
+def executer_toutes(mode_test: bool = True, declencheur: str = "manuel") -> dict:
+    """Exécute toutes les campagnes ON, l'une après l'autre.
+
+    Réutilise executer_campagne pour chaque campagne (déjà prouvée).
+
+    ISOLATION DES ERREURS : si une campagne plante, on note l'échec et
+    on CONTINUE avec les suivantes — une campagne cassée ne bloque pas
+    la journée entière.
+
+    mode_test=True (défaut) -> aucune campagne n'envoie (mode à blanc).
+    """
+    # 1. Récupérer les ids des campagnes ON, dans l'ordre d'exécution.
+    #    (une courte session juste pour lire la liste, puis on la ferme)
+    session = Session()
+    try:
+        ids = list(
+            session.scalars(
+                select(Campagne.id)
+                .where(Campagne.actif.is_(True), Campagne.supprime.is_(False))
+                .order_by(Campagne.ordre_execution, Campagne.id)
+            ).all()
+        )
+    finally:
+        session.close()
+
+    # 2. Exécuter chaque campagne. Chacune ouvre sa propre session et
+    #    laisse sa propre trace. On isole les erreurs ici.
+    resultats = []
+    for cid in ids:
+        try:
+            resultats.append(
+                executer_campagne(cid, mode_test=mode_test, declencheur=declencheur)
+            )
+        except Exception as e:
+            # La campagne a planté AVANT même d'avoir un bilan -> on note
+            # et on continue avec la suivante.
+            resultats.append({"campagne_id": cid, "statut": "erreur", "erreur": str(e)})
+
+    # 3. Résumé global
+    return {
+        "nb_campagnes": len(ids),
+        "nb_succes": sum(1 for r in resultats if r.get("statut") == "succes"),
+        "nb_ignores": sum(1 for r in resultats if r.get("statut") == "ignore"),
+        "nb_erreurs": sum(1 for r in resultats if r.get("statut") == "erreur"),
+        "total_charges": sum(r.get("nb_charges", 0) for r in resultats),
+        "mode_test": mode_test,
+        "resultats": resultats,
+    }
