@@ -1,18 +1,23 @@
 """
 moteur.py — le chef d'orchestre qui EXÉCUTE une campagne.
 
-Il ne fait rien lui-même : il enchaîne les briques déjà prouvées, dans
-le bon ordre.
+Il ne fait rien lui-même : il enchaîne les briques déjà prouvées.
 
   construire_requetes()  (sql_builder)  -> fabrique les 2 requêtes
   connexion_gts()        (connexions)   -> extrait les contacts de GTS
   ligne_gts_vers_brevo()                -> transforme au format Brevo
   vider_liste / importer_contact (connexions) -> envoie vers Brevo
 
-ÉTAPE 1a (version actuelle) : mode « À BLANC ».
-  Il extrait et transforme, mais N'ENVOIE RIEN vers Brevo. Sûr à tester.
-  L'envoi réel sera ajouté à l'étape 1b (quand mode_test=False).
+GARDE-FOUS (barrières anti-accident) :
+  - mode_test=True PAR DÉFAUT : il faut forcer mode_test=False pour envoyer.
+  - seuil minimum : si trop peu de contacts réels, aucun envoi.
+  - lignes_simulees : donner des contacts « comme si » extraits de GTS
+                      (test) -> le moteur saute GTS.
+  - liste_forcee : forcer la liste de destination (ex : 197 en test).
+En production : on n'utilise NI lignes_simulees NI liste_forcee.
 """
+
+import time
 
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session as SessionType
@@ -20,8 +25,18 @@ from sqlalchemy.orm import selectinload
 
 from app.core.database import Session
 from app.models import Campagne, GroupeProduit
-from app.moteur.connexions import connexion_gts
+from app.moteur.connexions import (
+    BrevoError,
+    compter_contacts_liste,
+    connexion_gts,
+    importer_contact,
+    vider_liste,
+)
 from app.moteur.sql_builder import construire_requetes
+
+# Secondes d'attente après un vidage (Brevo applique la suppression
+# de façon asynchrone : on lui laisse le temps avant de réimporter).
+ATTENTE_VIDAGE = 60
 
 
 class MoteurError(RuntimeError):
@@ -32,11 +47,11 @@ class MoteurError(RuntimeError):
 #  LA SOUDURE : transforme UNE ligne GTS en contact Brevo.
 #  La transformation est une décision métier -> elle vit dans le moteur.
 # =====================================================================
-def ligne_gts_vers_brevo(donnees: dict, campagne) -> dict:
-    """donnees = une ligne GTS déjà associée à ses noms de colonnes.
+def ligne_gts_vers_brevo(donnees: dict, liste_id: int) -> dict:
+    """donnees = une ligne GTS (associée à ses noms de colonnes).
 
-    Range chaque info GTS dans le champ Brevo attendu. La liste de
-    destination vient de la campagne (chaque campagne a SA liste).
+    Range chaque info GTS dans le champ Brevo attendu, et range le
+    contact dans la liste `liste_id`.
     """
     return {
         "email": donnees.get("Email"),
@@ -49,7 +64,7 @@ def ligne_gts_vers_brevo(donnees: dict, campagne) -> dict:
             "CRENEAU_HORAIRE": donnees.get("creneau_horaire"),
             # Langue : info interne GTS, pas envoyée à Brevo ici.
         },
-        "listIds": [campagne.liste_brevo.list_id_brevo],
+        "listIds": [liste_id],
         "updateEnabled": True,   # met à jour le contact s'il existe déjà
     }
 
@@ -74,10 +89,7 @@ def _charger_campagne(session: SessionType, campagne_id: int):
 
 
 def _contacts_test(session: SessionType, campagne) -> list[dict]:
-    """Les contacts de test de la campagne (si activés), depuis la base.
-
-    Renvoie [] si la campagne n'utilise pas les contacts de test.
-    """
+    """Les contacts de test de la campagne (si activés), depuis la base."""
     if not campagne.contacts_test_actifs:
         return []
     lignes = session.execute(
@@ -106,8 +118,7 @@ def _extraire_gts(requete_temp: str, requete_final: str):
             lignes = cur.fetchall()
             colonnes = [c[0] for c in cur.description]
         except Exception:
-            # #TempResult vide : pas de résultat à lire.
-            lignes, colonnes = [], []
+            lignes, colonnes = [], []   # #TempResult vide
         return colonnes, lignes
     finally:
         conn.close()
@@ -116,47 +127,85 @@ def _extraire_gts(requete_temp: str, requete_final: str):
 # =====================================================================
 #  LA FONCTION PRINCIPALE — exécute UNE campagne.
 # =====================================================================
-def executer_campagne(campagne_id: int, mode_test: bool = True) -> dict:
+def executer_campagne(
+    campagne_id: int,
+    mode_test: bool = True,
+    lignes_simulees: list[dict] | None = None,
+    liste_forcee: int | None = None,
+) -> dict:
     """Exécute une campagne de bout en bout et renvoie un bilan.
 
-    ÉTAPE 1a : mode « à blanc » -> on extrait et on transforme, mais on
-    N'ENVOIE RIEN vers Brevo. L'envoi réel viendra à l'étape 1b.
+    mode_test=True (défaut)  -> extrait + transforme, AUCUN envoi.
+    mode_test=False          -> envoie vraiment (vider + importer).
+
+    lignes_simulees (test)   -> contacts « comme si » extraits de GTS
+                                (le moteur saute GTS).
+    liste_forcee (test)      -> liste de destination forcée (ex : 197).
     """
     session = Session()
     try:
-        # 1. Charger la campagne
+        # Charger la campagne
         campagne = _charger_campagne(session, campagne_id)
         if campagne is None:
             raise MoteurError(f"Campagne {campagne_id} introuvable.")
 
-        # 2. Les contacts de test (si activés pour cette campagne)
-        contacts_test = _contacts_test(session, campagne)
+        # Liste de destination : forcée (test) ou celle de la campagne (prod)
+        liste_cible = (
+            liste_forcee if liste_forcee is not None
+            else campagne.liste_brevo.list_id_brevo
+        )
 
-        # 3. Fabriquer les 2 requêtes SQL
-        requete_temp, requete_final = construire_requetes(campagne, contacts_test)
+        # 1. Récupérer les contacts : simulés (test) ou extraits de GTS (prod)
+        if lignes_simulees is not None:
+            donnees_contacts = lignes_simulees          # interrupteur test : saute GTS
+        else:
+            contacts_test = _contacts_test(session, campagne)
+            requete_temp, requete_final = construire_requetes(campagne, contacts_test)
+            colonnes, lignes = _extraire_gts(requete_temp, requete_final)
+            donnees_contacts = [dict(zip(colonnes, l)) for l in lignes]
 
-        # 4. Extraire les contacts depuis GTS
-        colonnes, lignes = _extraire_gts(requete_temp, requete_final)
+        # 2. Transformer au format Brevo
+        contacts_brevo = [ligne_gts_vers_brevo(d, liste_cible) for d in donnees_contacts]
+        nb = len(contacts_brevo)
 
-        # 5. Transformer chaque ligne GTS -> contact Brevo (la soudure)
-        contacts_brevo = [
-            ligne_gts_vers_brevo(dict(zip(colonnes, ligne)), campagne)
-            for ligne in lignes
-        ]
-
-        # 6. (Étape 1b viendra ici : vider la liste + importer si not mode_test)
-        #    Pour l'instant, mode à blanc : AUCUN envoi.
-
-        # 7. Renvoyer le bilan
-        return {
+        # 3. Bilan de base (complété plus bas)
+        bilan = {
             "campagne_id": campagne.id,
             "code": campagne.code,
-            "liste_brevo": campagne.liste_brevo.list_id_brevo,
-            "nb_contacts_gts": len(lignes),
-            "nb_contacts_prets": len(contacts_brevo),
+            "liste_cible": liste_cible,
             "mode_test": mode_test,
-            "envoye": False,   # étape 1a : jamais d'envoi
-            "contacts": contacts_brevo,   # pour inspection
+            "nb_contacts": nb,
+            "envoye": False,
+            "nb_charges": 0,
+            "raison": None,
+            "erreurs": [],
         }
+
+        # 4. GARDE-FOU mode test : on s'arrête AVANT tout envoi
+        if mode_test:
+            bilan["raison"] = "mode test (aucun envoi)"
+            return bilan
+
+        # 5. GARDE-FOU seuil : trop peu de contacts réels -> aucun envoi.
+        #    (ignoré si contacts simulés : pas de vraie requête à protéger)
+        if lignes_simulees is None and nb < campagne.seuil_min_contacts:
+            bilan["raison"] = f"seuil non atteint ({nb} < {campagne.seuil_min_contacts})"
+            return bilan
+
+        # 6. Vidage de la liste (si la campagne le demande ET si elle a des contacts)
+        if campagne.vider_liste_avant and compter_contacts_liste(liste_cible):
+            vider_liste(liste_cible)
+            time.sleep(ATTENTE_VIDAGE)   # laisser Brevo digérer
+
+        # 7. Import réel, contact par contact
+        for c in contacts_brevo:
+            try:
+                importer_contact(c)
+                bilan["nb_charges"] += 1
+            except BrevoError as e:
+                bilan["erreurs"].append(str(e))
+
+        bilan["envoye"] = True
+        return bilan
     finally:
         session.close()
