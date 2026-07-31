@@ -8,23 +8,26 @@ Il ne fait rien lui-même : il enchaîne les briques déjà prouvées.
   ligne_gts_vers_brevo()                -> transforme au format Brevo
   vider_liste / importer_contact (connexions) -> envoie vers Brevo
 
+Chaque exécution laisse une TRACE dans la table `executions` (carnet de
+bord) : quand, combien de contacts, succès ou erreur, durée.
+
 GARDE-FOUS (barrières anti-accident) :
   - mode_test=True PAR DÉFAUT : il faut forcer mode_test=False pour envoyer.
   - seuil minimum : si trop peu de contacts réels, aucun envoi.
-  - lignes_simulees : donner des contacts « comme si » extraits de GTS
-                      (test) -> le moteur saute GTS.
+  - lignes_simulees : contacts « comme si » extraits de GTS (test) -> saute GTS.
   - liste_forcee : forcer la liste de destination (ex : 197 en test).
 En production : on n'utilise NI lignes_simulees NI liste_forcee.
 """
 
 import time
+from datetime import datetime
 
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session as SessionType
 from sqlalchemy.orm import selectinload
 
 from app.core.database import Session
-from app.models import Campagne, GroupeProduit
+from app.models import Campagne, Execution, GroupeProduit
 from app.moteur.connexions import (
     BrevoError,
     compter_contacts_liste,
@@ -124,6 +127,20 @@ def _extraire_gts(requete_temp: str, requete_final: str):
         conn.close()
 
 
+def _finaliser(session: SessionType, execution, statut: str, debut: datetime, bilan: dict):
+    """Met à jour la ligne d'exécution à la fin (le carnet de bord)."""
+    fin = datetime.now()
+    execution.statut = statut
+    execution.date_fin = fin
+    execution.duree_secondes = round((fin - debut).total_seconds(), 2)
+    execution.nb_contacts_gts = bilan["nb_contacts"]
+    execution.nb_contacts_charges = bilan["nb_charges"]
+    execution.nb_contacts_supprimes = bilan["nb_supprimes"]
+    if bilan["erreurs"]:
+        execution.message_erreur = " | ".join(bilan["erreurs"])[:2000]
+    session.commit()
+
+
 # =====================================================================
 #  LA FONCTION PRINCIPALE — exécute UNE campagne.
 # =====================================================================
@@ -132,22 +149,36 @@ def executer_campagne(
     mode_test: bool = True,
     lignes_simulees: list[dict] | None = None,
     liste_forcee: int | None = None,
+    declencheur: str = "manuel",
 ) -> dict:
     """Exécute une campagne de bout en bout et renvoie un bilan.
 
     mode_test=True (défaut)  -> extrait + transforme, AUCUN envoi.
     mode_test=False          -> envoie vraiment (vider + importer).
 
-    lignes_simulees (test)   -> contacts « comme si » extraits de GTS
-                                (le moteur saute GTS).
+    lignes_simulees (test)   -> contacts « comme si » extraits de GTS.
     liste_forcee (test)      -> liste de destination forcée (ex : 197).
     """
     session = Session()
+    debut = datetime.now()
+    execution = None
     try:
         # Charger la campagne
         campagne = _charger_campagne(session, campagne_id)
         if campagne is None:
             raise MoteurError(f"Campagne {campagne_id} introuvable.")
+
+        # Carnet de bord : créer la ligne d'exécution (en_cours) et la
+        # sauver TOUT DE SUITE, pour qu'elle survive même à un crash.
+        execution = Execution(
+            campagne_id=campagne.id,
+            declencheur=declencheur,
+            mode_test=mode_test,
+            statut="en_cours",
+            date_debut=debut,
+        )
+        session.add(execution)
+        session.commit()
 
         # Liste de destination : forcée (test) ou celle de la campagne (prod)
         liste_cible = (
@@ -177,35 +208,55 @@ def executer_campagne(
             "nb_contacts": nb,
             "envoye": False,
             "nb_charges": 0,
+            "nb_supprimes": 0,
             "raison": None,
             "erreurs": [],
         }
 
-        # 4. GARDE-FOU mode test : on s'arrête AVANT tout envoi
+        # 4. Décider quoi faire (un seul chemin, pas de sortie anticipée)
         if mode_test:
+            # GARDE-FOU mode test : on s'arrête AVANT tout envoi
             bilan["raison"] = "mode test (aucun envoi)"
-            return bilan
-
-        # 5. GARDE-FOU seuil : trop peu de contacts réels -> aucun envoi.
-        #    (ignoré si contacts simulés : pas de vraie requête à protéger)
-        if lignes_simulees is None and nb < campagne.seuil_min_contacts:
+            statut = "succes"
+        elif lignes_simulees is None and nb < campagne.seuil_min_contacts:
+            # GARDE-FOU seuil : trop peu de contacts réels -> aucun envoi
             bilan["raison"] = f"seuil non atteint ({nb} < {campagne.seuil_min_contacts})"
-            return bilan
+            statut = "ignore"
+        else:
+            # Envoi réel : vider (si demandé + liste non vide) puis importer
+            if campagne.vider_liste_avant:
+                n_avant = compter_contacts_liste(liste_cible)
+                if n_avant:
+                    vider_liste(liste_cible)
+                    bilan["nb_supprimes"] = n_avant
+                    time.sleep(ATTENTE_VIDAGE)   # laisser Brevo digérer
+            for c in contacts_brevo:
+                try:
+                    importer_contact(c)
+                    bilan["nb_charges"] += 1
+                except BrevoError as ex:
+                    bilan["erreurs"].append(str(ex))
+            bilan["envoye"] = True
+            # Erreur seulement si RIEN n'a pu être chargé
+            statut = "erreur" if (bilan["erreurs"] and bilan["nb_charges"] == 0) else "succes"
 
-        # 6. Vidage de la liste (si la campagne le demande ET si elle a des contacts)
-        if campagne.vider_liste_avant and compter_contacts_liste(liste_cible):
-            vider_liste(liste_cible)
-            time.sleep(ATTENTE_VIDAGE)   # laisser Brevo digérer
-
-        # 7. Import réel, contact par contact
-        for c in contacts_brevo:
-            try:
-                importer_contact(c)
-                bilan["nb_charges"] += 1
-            except BrevoError as e:
-                bilan["erreurs"].append(str(e))
-
-        bilan["envoye"] = True
+        # 5. Finaliser le carnet de bord
+        _finaliser(session, execution, statut, debut, bilan)
+        bilan["execution_id"] = execution.id
         return bilan
+
+    except Exception as e:
+        # Trace de l'échec, sans jamais masquer l'erreur d'origine.
+        if execution is not None:
+            try:
+                fin = datetime.now()
+                execution.statut = "erreur"
+                execution.date_fin = fin
+                execution.duree_secondes = round((fin - debut).total_seconds(), 2)
+                execution.message_erreur = str(e)[:2000]
+                session.commit()
+            except Exception:
+                session.rollback()
+        raise
     finally:
         session.close()
